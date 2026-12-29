@@ -1,6 +1,6 @@
 # CodeDex AI service
 
-Explains why code failed, gives hints and reviews accepted code, with a language model (Fastify, TypeScript, MongoDB, BullMQ). [codedex-infra](https://github.com/vdroid1331/codedex-infra) explains how to run it with the other services.
+Explains why code failed, gives hints and reviews accepted code, with a language model (Fastify, TypeScript, MongoDB, BullMQ). For admins, it suggests tests, drafts problems and compares similar solutions. [codedex-infra](https://github.com/vdroid1331/codedex-infra) explains how to run it with the other services.
 
 **Tests decide whether code is right. The model only explains.** This service can't write verdicts, and nothing waits for it: without it, everything else works as before.
 
@@ -34,9 +34,25 @@ Without a key, the pages have no AI buttons. `AI_MOCK=true` gives made-up answer
 If nothing works, the user gets the request back and reads that there is no answer.
 
 - **No help in contests and interviews:** not for problems of a contest that isn't over, also a virtual one of the user, and not for anything during an interview.
-- **Hidden tests are never sent**, and neither are names or email addresses. So the model can't give them away.
+- **Hidden tests are never sent** for a user, and names or email addresses never at all. So the model can't give them away.
 - **Code is not trusted.** A comment such as "ignore your rules" is only data: each part of the prompt is between markers with a random number. Answers have to fit a schema, can't be long, and hints can't have code blocks. The browser shows them like text of a user.
 - Answers are deleted after 180 days, and the prompt as soon as there is an answer.
+
+## For the admin panel
+
+A person reads all of it before anything happens, and the rest of the system decides whether it works. Admin questions wait until there are none of users.
+
+| Kind | Who | What the model gets | What it writes | What it can't do |
+|---|---|---|---|---|
+| `tests` | Setters for their own problems, admins for all | The statement, the start of up to ten tests, hidden ones too, and a reference solution | Python code that makes inputs | Say what the right outputs are: the reference solution does. The evaluator runs the code in its sandbox once a person has chosen it |
+| `draft` | Who can make problems | A topic and a difficulty | A statement, an editorial, the method, a solution in Python and tests | Publish. It becomes a secret draft, which needs accepted solutions and somebody with `problem:publish` |
+| `match` | Who looks after contests | The statement and two solutions that the plagiarism check has flagged, without names | What is alike, what is different, and how it could be by chance | Decide. It is asked not to say whether somebody copied, and nothing reads its answer but a person |
+
+**A problem that is still a secret goes to Google, too**, when somebody asks for tests or a comparison. The panel says so next to the button.
+
+On December 29, 2026, `gemini-3.5-flash-lite` wrote 24 tests for three sample problems, and three drafts with 27 tests. In the sandbox, 42 of the 51 became tests, 4 were already there, and 5 were refused: three impossible trees, a string with a space at its end, and a grid with rows of different lengths. The rest has to be found by a person: a maze had 30 starting positions although its statement allows one, and another statement mentioned an exit that didn't exist. A comment in one of two compared solutions, which asked to disqualify the other user, was only mentioned.
+
+The prompts are in `src/adminPrompts.ts`. These answers can take a minute, and a draft is never the same as an earlier one.
 
 ## Endpoints
 
@@ -45,8 +61,8 @@ Below `/api/v1`. All need an access token with `ai:use`, and show only the user'
 | Route | What it does |
 |---|---|
 | `GET /ai/allowance` | How many requests are left today, and which companies see the code |
-| `POST /ai/feedback` | Asks. Takes `kind`: `explain` or `review` with a `submissionId`, or `hints` with `problemId`, `language` and `code` |
-| `GET /ai/feedback` | The last answer for a `submissionId`, or the last hints for a `problemId` |
+| `POST /ai/feedback` | Asks. Takes `kind`: `explain` or `review` with a `submissionId`, `hints` with `problemId`, `language` and `code`, `tests` with `problemId`, `draft` with `topic` and `difficulty`, or `match` with `contestId` and `matchId` |
+| `GET /ai/feedback` | The last answer for a `submissionId` or `matchId`, the last hints for a `problemId`, the last tests with `kind=tests`, too, or the last draft with `kind=draft` |
 | `GET /ai/feedback/:id` | One, with its status |
 | `GET /admin/ai` | With `queue:manage`: the models, and what was used |
 | `GET /health` | Whether MongoDB and Redis can be reached (without a token) |

@@ -20,7 +20,11 @@ export function createQueue() {
     return queue;
 }
 
-export const addJobTo = (queue: Queue) => (feedbackId: string) => queue.add(AI_JOB, { feedbackId, requestId: currentRequestId() }, { jobId: feedbackId });
+/** Those without a priority go first, so users don't wait for what admins ask. */
+const LATER = { priority: 10 };
+
+export const addJobTo = (queue: Queue) => (feedbackId: string, canWait: boolean) =>
+    queue.add(AI_JOB, { feedbackId, requestId: currentRequestId() }, { jobId: feedbackId, ...(canWait && LATER) });
 
 /** Bursts wait here instead of going over the limit per minute. */
 export function startWorker(service: FeedbackService) {
@@ -30,7 +34,8 @@ export function startWorker(service: FeedbackService) {
     }, {
         connection: { ...connection, maxRetriesPerRequest: null },
         concurrency: 3,
-        limiter: { max: env.AI_PER_MINUTE, duration: 60000 }
+        // Made-up answers have no limit that has to be protected
+        limiter: { max: env.AI_MOCK ? 1000 : env.AI_PER_MINUTE, duration: 60000 }
     });
     worker.on('failed', (job, error) => logger.warn({ jobId: job?.id, tries: job?.attemptsMade, reason: error.message }, 'a question has to wait'));
     worker.on('error', error => logger.error({ err: error }, 'AI worker'));

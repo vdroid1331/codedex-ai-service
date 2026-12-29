@@ -10,7 +10,7 @@ import redis from './redis';
 import feedbackRoutes from './routes/feedback';
 import { services as realServices } from './services';
 
-type Options = { addJob(feedbackId: string): Promise<unknown>, models?: typeof configuredModels, services?: typeof realServices, authenticate?: Authenticate };
+type Options = { addJob(feedbackId: string, canWait: boolean): Promise<unknown>, models?: typeof configuredModels, services?: typeof realServices, authenticate?: Authenticate };
 
 /** Returns the service too, because the worker needs it. */
 export default async function createApp({ addJob, models = configuredModels, services = realServices, authenticate }: Options) {

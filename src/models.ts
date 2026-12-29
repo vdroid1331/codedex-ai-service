@@ -6,9 +6,12 @@ const DAY = 24 * 60 * 60;
 const feedbackSchema = new Schema({
     userId: { type: String, required: true },
     kind: { type: String, enum: AI_KINDS, required: true },
-    problemId: { type: String, required: true },
-    /** Missing for hints */
+    /** Missing for drafts */
+    problemId: String,
+    /** For explanations and reviews */
     submissionId: String,
+    /** For two solutions that look alike */
+    matchId: String,
     /** The same for the same question, so that its answer can be used again */
     key: { type: String, required: true },
     status: { type: String, enum: ['PENDING', 'DONE', 'FAILED'], default: 'PENDING' },
@@ -30,6 +33,7 @@ const feedbackSchema = new Schema({
 feedbackSchema.index({ key: 1, status: 1 });
 feedbackSchema.index({ userId: 1, submissionId: 1, createdAt: -1 });
 feedbackSchema.index({ userId: 1, problemId: 1, createdAt: -1 });
+feedbackSchema.index({ userId: 1, kind: 1, createdAt: -1 });
 // A second click waits for the first one
 feedbackSchema.index({ userId: 1, key: 1 }, { unique: true, partialFilterExpression: { status: 'PENDING' } });
 feedbackSchema.index({ createdAt: 1 }, { expireAfterSeconds: 180 * DAY });

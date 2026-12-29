@@ -4,14 +4,42 @@ import { Budget, GOOGLE_ZONE } from '../budget';
 import type { Model } from './provider';
 
 const NOTE = 'This is a test answer. No AI model has read your code.';
-const ANSWERS: Record<AIKind, object> = {
+const ANSWERS: Record<Exclude<AIKind, 'tests'>, object> = {
     explain: { summary: NOTE, cause: 'An explanation would name the mistake here, such as `best = 0` for a list with only negative numbers.', line: 1, nextStep: 'Try the smallest input you can think of.' },
     hints: { nudge: `${NOTE} What do you know after the first number?`, approach: 'Here, a hint would name a technique.', keyStep: 'Here, a hint would name the hardest idea.' },
     review: {
         timeComplexity: 'O(n)', spaceComplexity: 'O(1)', summary: NOTE,
         issues: [{ line: 1, severity: 'info', message: 'A review would say something about this line.' }], nextStep: 'Fill in a real key to get a real review.'
+    },
+    draft: {
+        title: 'Test Draft: Largest Step', difficulty: 'easy', tags: ['Array'],
+        description: `${NOTE}\n\nReturn the largest difference between two neighbors in \`nums\`.\n\n### Constraints\n\n- \`2 <= nums.length <= 1000\`\n- \`-1000 <= nums[i] <= 1000\``,
+        editorial: 'Compare every number with the next one, in O(n).',
+        signature: { name: 'largestStep', params: [{ name: 'nums', type: 'int[]' }], returns: 'int', sortAnswer: false },
+        solution: 'class Solution:\n    def largestStep(self, nums: List[int]) -> int:\n        return max(abs(a - b) for a, b in zip(nums, nums[1:]))',
+        tests: [
+            { purpose: 'A small example', code: 'test([1, 4, 2])' },
+            { purpose: 'All the same', code: 'test([5, 5, 5])' },
+            { purpose: 'The largest input', code: 'test([random.randint(-1000, 1000) for _ in range(1000)])' }
+        ]
+    },
+    match: {
+        summary: NOTE, alike: ['Here, it would name what both have in line 1.'], different: ['Here, it would name another idea.'],
+        innocent: 'Here, it would say how likely this is by chance.'
     }
 };
+
+const EXAMPLES: Record<string, string> = { int: '7', long: '7', double: '1.5', bool: 'True', char: '"a"', string: '"abc"', ListNode: '[1, 2]', TreeNode: '[1, 2]' };
+const exampleOf = (type: string): string => type.endsWith('[]') ? `[${exampleOf(type.slice(0, -2))}]` : EXAMPLES[type];
+
+/** They fit the method in the question, so that they really work. */
+function testsFor(input: string) {
+    const params = input.match(/\ntest\((.*)\)\n/)?.[1].split(', ').map(param => param.split(': ')[1]);
+    return { tests: [
+        { purpose: 'Made up, but it works', code: params ? `test(${params.map(exampleOf).join(', ')})` : 'print(7)' },
+        { purpose: 'Fails, to show what happens then', code: 'raise ValueError("made up")' }
+    ] };
+}
 
 /** Instead of a company, because the code goes nowhere. */
 export const NOBODY = 'Test answers';
@@ -23,5 +51,5 @@ export const mockModel = (): Model => ({
     unit: 'requests',
     budget: new Budget('test-model', 100000, GOOGLE_ZONE),
     estimate: () => 1,
-    ask: async ({ kind }) => ({ text: JSON.stringify(ANSWERS[kind]) })
+    ask: async ({ kind, input }) => ({ text: JSON.stringify(kind === 'tests' ? testsFor(input) : ANSWERS[kind]) })
 });

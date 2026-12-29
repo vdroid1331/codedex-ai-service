@@ -1,3 +1,5 @@
+import type { AIKind } from 'codedex-shared/contracts';
+
 import type { Budget } from '../budget';
 import type { Prompt } from '../prompts';
 
@@ -30,7 +32,7 @@ export type Model = {
     ask(prompt: Prompt): Promise<{ text: string, used?: number }>;
 };
 
-/** Long enough for its thoughts, which count too. */
-export const MAX_OUTPUT_TOKENS = 8192;
-/** Someone is waiting, and another model can still be asked. */
-export const TIMEOUT_MS = 30000;
+/** `maxTokens` is long enough for its thoughts, which count too. After `timeoutMs`, another model can still be asked. */
+export const effortFor = (kind: AIKind) => kind === 'tests' || kind === 'draft'
+    ? { maxTokens: 24576, timeoutMs: 60000, thinking: 'medium' } as const
+    : { maxTokens: 8192, timeoutMs: 30000, thinking: 'low' } as const;

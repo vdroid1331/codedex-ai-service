@@ -2,7 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 
 import { Budget, GOOGLE_ZONE } from '../budget';
 import { toJsonSchema } from '../prompts';
-import { MAX_OUTPUT_TOKENS, type Model, ProviderError, TIMEOUT_MS } from './provider';
+import { effortFor, type Model, ProviderError } from './provider';
 
 const BLOCKED = ['safety', 'recitation', 'prohibited_content', 'spii', 'blocklist', 'language', 'content_blocked'];
 
@@ -18,15 +18,16 @@ export function geminiModel({ apiKey, name, dailyLimit, baseUrl }: Options): Mod
         budget: new Budget(name, dailyLimit, GOOGLE_ZONE),
         estimate: () => 1,
         async ask({ kind, instructions, input }) {
+            const { maxTokens, timeoutMs, thinking } = effortFor(kind);
             // Our queue decides about another try, because each one counts
             const interaction = await client.interactions.create({
                 model: name,
                 system_instruction: instructions,
                 input,
                 response_format: { type: 'text', mime_type: 'application/json', schema: toJsonSchema(kind) },
-                generation_config: { max_output_tokens: MAX_OUTPUT_TOKENS, thinking_level: 'low' },
+                generation_config: { max_output_tokens: maxTokens, thinking_level: thinking },
                 store: false
-            }, { timeout_ms: TIMEOUT_MS, retries: { strategy: 'none' } }).catch(error => {
+            }, { timeout_ms: timeoutMs, retries: { strategy: 'none' } }).catch(error => {
                 throw toProviderError(error);
             });
             if(interaction.status !== 'completed' || !interaction.output_text) {
