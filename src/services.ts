@@ -1,5 +1,5 @@
 // What this service needs from the others.
-import { type Help, helpSchema, REQUEST_ID_HEADER } from 'codedex-shared/contracts';
+import { type Help, helpSchema, type MatchSource, matchSourceSchema, type ProblemSource, problemSourceSchema, REQUEST_ID_HEADER } from 'codedex-shared/contracts';
 import { ConflictError, currentRequestId, NotFoundError, type ServiceName, ServiceUnavailableError, serviceTokenHeader } from 'codedex-shared/server';
 import { z } from 'zod';
 
@@ -38,6 +38,10 @@ export type Services = {
     fetchHelp(userId: string, about: { submissionId: string } | { problemId: string }): Promise<Help>;
     /** What everyone can read about it. The problem service never sends hidden tests here. */
     fetchProblem(problemId: string): Promise<Problem>;
+    /** The newest version, with a reference solution. It may be a secret, so check who asks. */
+    fetchSource(problemId: string): Promise<ProblemSource>;
+    /** Two solutions that look alike. Has no names. */
+    fetchMatch(contestId: string, matchId: string): Promise<MatchSource>;
 };
 
 export const services: Services = {
@@ -49,5 +53,13 @@ export const services: Services = {
     async fetchProblem(problemId) {
         const url = `${env.PROBLEM_SERVICE_URL}/internal/problems/${encodeURIComponent(problemId)}/public`;
         return problemSchema.parse(await get('problem', url, 'Problem', problemId));
+    },
+    async fetchSource(problemId) {
+        const url = `${env.PROBLEM_SERVICE_URL}/internal/problems/${encodeURIComponent(problemId)}/source`;
+        return problemSourceSchema.parse(await get('problem', url, 'Problem', problemId));
+    },
+    async fetchMatch(contestId, matchId) {
+        const url = `${env.SUBMISSION_SERVICE_URL}/internal/contests/${encodeURIComponent(contestId)}/matches/${encodeURIComponent(matchId)}`;
+        return matchSourceSchema.parse(await get('submission', url, 'Match', matchId));
     }
 };

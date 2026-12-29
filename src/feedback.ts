@@ -1,15 +1,16 @@
 import { createHash } from 'node:crypto';
 
-import { type AIAllowance, type AIFeedback, type AskAI, type AIUsage, AI_KINDS, MAX_AI_CODE_LENGTH } from 'codedex-shared/contracts';
-import { type AuthUser, BadRequestError, checkOpen, ClosedError, ConflictError, hasPermission, NotFoundError, ServiceUnavailableError, type createSettingsReader, TooManyRequestsError } from 'codedex-shared/server';
+import { type AIAllowance, type AIFeedback, type AIKind, type AskAI, type AIUsage, type FindAI, AI_KINDS, MAX_AI_CODE_LENGTH } from 'codedex-shared/contracts';
+import { type AuthUser, BadRequestError, checkOpen, checkPermissions, ClosedError, ConflictError, ForbiddenError, hasPermission, NotFoundError, ServiceUnavailableError, type createSettingsReader, TooManyRequestsError } from 'codedex-shared/server';
 import mongoose from 'mongoose';
 
+import { toDraftInput, toMatchInput, toTestsInput } from './adminPrompts';
 import { askModels, NoAnswerError, TOMORROW } from './askModels';
 import { giveBack, GOOGLE_ZONE, leftForUser, nextDay, takeFromUser } from './budget';
 import env from './env';
 import logger from './logger';
 import { type FeedbackDocument, Feedbacks } from './models';
-import { normalize, PROMPT_VERSION, type Subject, toInput, toPrompt } from './prompts';
+import { normalize, PROMPT_VERSION, toInput, toPrompt } from './prompts';
 import { NOBODY } from './providers/mock';
 import type { Model } from './providers/provider';
 import type { Services } from './services';
@@ -23,7 +24,7 @@ type Dependencies = {
     models: Model[];
     services: Services;
     readSettings: ReturnType<typeof createSettingsReader>;
-    addJob(feedbackId: string): Promise<unknown>;
+    addJob(feedbackId: string, canWait: boolean): Promise<unknown>;
     /** Tells the browser of the user */
     publish(userId: string, feedback: AIFeedback): Promise<unknown>;
 };
@@ -31,11 +32,20 @@ type Dependencies = {
 /** Admins try things out, and look after the limits themselves. */
 const hasNoLimit = (user: AuthUser) => hasPermission(user, 'queue:manage');
 
+/** What a question is about, and the text for the model. */
+type Subject = { problemId?: string, submissionId?: string, matchId?: string, lines: number, input(marker?: string): string };
+
+const FOR_ADMINS: AIKind[] = ['tests', 'draft', 'match'];
+
+function checkLength(...codes: string[]) {
+    if(codes.some(code => code.length > MAX_AI_CODE_LENGTH)) throw new BadRequestError(`AI feedback is only for code with up to ${MAX_AI_CODE_LENGTH} characters`);
+}
+
 export function toPublic(feedback: FeedbackDocument): AIFeedback {
-    const { _id, kind, status, submissionId, problemId, createdAt, content, message, writtenBy } = feedback as FeedbackDocument & { createdAt: Date };
+    const { _id, kind, status, submissionId, matchId, problemId, createdAt, content, message, writtenBy } = feedback as FeedbackDocument & { createdAt: Date };
     return {
-        id: String(_id), kind, status, problemId, createdAt: createdAt.toISOString(),
-        ...(submissionId && { submissionId }), ...(content && { content }), ...(message && { message }), ...(writtenBy && { model: writtenBy })
+        id: String(_id), kind, status, createdAt: createdAt.toISOString(),
+        ...(problemId && { problemId }), ...(submissionId && { submissionId }), ...(matchId && { matchId }), ...(content && { content }), ...(message && { message }), ...(writtenBy && { model: writtenBy })
     } as AIFeedback;
 }
 
@@ -44,30 +54,21 @@ export class FeedbackService {
 
     /** Answers right away if the same question was asked before. Otherwise, the worker does the rest. */
     async ask(user: AuthUser, question: AskAI): Promise<AIFeedback> {
-        const { models, services, readSettings, addJob } = this.dependencies;
+        const { models, readSettings, addJob } = this.dependencies;
         checkOpen(await readSettings(), 'ai', user);
         if(models.length === 0) throw new ClosedError('AI feedback is not set up on this server');
 
         const { kind } = question;
-        const submissionId = kind === 'hints' ? undefined : question.submissionId;
-        const { submission } = await services.fetchHelp(user.id, kind === 'hints' ? { problemId: question.problemId } : { submissionId: question.submissionId });
-        const subject = kind === 'hints' ? question : submission;
-        if(!subject) throw new ServiceUnavailableError('submission service');
-        if(kind === 'explain' && !FAILURES.includes(submission!.status)) throw new ConflictError('Only code that failed the tests can be explained');
-        if(kind === 'review' && submission!.status !== 'AC') throw new ConflictError('Only accepted code is reviewed. Ask for an explanation instead.');
-        if(subject.code.length > MAX_AI_CODE_LENGTH) throw new BadRequestError(`AI feedback is only for code with up to ${MAX_AI_CODE_LENGTH} characters`);
-
-        const { problemId, language } = subject;
-        const code = normalize(subject.code);
-        const context: Subject = { problem: await services.fetchProblem(problemId), language, code, submission };
+        const { input, ...about } = await this.#prepare(user, question);
         // With the same marker every time, one that can't be in the texts
-        const key = createHash('sha256').update(JSON.stringify([PROMPT_VERSION, models[0].name, kind, toInput(kind, context, '\0')])).digest('hex');
-        const base = { userId: user.id, kind, problemId, submissionId, key, lines: code.split('\n').length, promptVersion: PROMPT_VERSION };
+        const key = createHash('sha256').update(JSON.stringify([PROMPT_VERSION, models[0].name, kind, input('\0')])).digest('hex');
+        const base = { userId: user.id, kind, ...about, key, promptVersion: PROMPT_VERSION };
 
         await this.#forgetLost(user.id);
-        const [known] = await Feedbacks.find({ key, status: 'DONE' }).sort({ createdAt: -1 }).limit(1).lean();
+        // Who asks for a draft again wants another one
+        const [known] = kind === 'draft' ? [] : await Feedbacks.find({ key, status: 'DONE' }).sort({ createdAt: -1 }).limit(1).lean();
         if(known) {
-            const own = await Feedbacks.findOne({ userId: user.id, key, status: 'DONE', submissionId }).lean();
+            const own = await Feedbacks.findOne({ userId: user.id, key, status: 'DONE', submissionId: about.submissionId, matchId: about.matchId }).lean();
             if(own) return toPublic(own);
             const { content, writtenBy } = known;
             return toPublic((await Feedbacks.create({ ...base, status: 'DONE', content, writtenBy, isCached: true })).toObject());
@@ -80,10 +81,10 @@ export class FeedbackService {
 
         let feedback: FeedbackDocument;
         try {
-            feedback = (await Feedbacks.create({ ...base, input: toInput(kind, context) })).toObject();
+            feedback = (await Feedbacks.create({ ...base, input: input() })).toObject();
         } catch(error) {
             const isDouble = error instanceof mongoose.mongo.MongoServerError && error.code === 11000;
-            const first = isDouble && await Feedbacks.findOne({ userId: user.id, key, status: { $ne: 'FAILED' } }).lean();
+            const first = isDouble && await Feedbacks.findOne({ userId: user.id, key, status: { $ne: 'FAILED' } }).sort({ createdAt: -1 }).lean();
             if(first) return toPublic(first);
             throw error;
         }
@@ -99,13 +100,59 @@ export class FeedbackService {
             feedback.countedOn = countedOn;
         }
         try {
-            await addJob(String(feedback._id));
+            await addJob(String(feedback._id), FOR_ADMINS.includes(kind));
         } catch(error) {
             logger.error({ err: error }, 'could not queue a question');
             await this.#fail(feedback, 'AI feedback is not available right now.');
             throw new ServiceUnavailableError('AI feedback');
         }
         return toPublic(feedback);
+    }
+
+    /** Reads what the question is about, and checks whether this user may ask it. */
+    async #prepare(user: AuthUser, question: AskAI): Promise<Subject> {
+        const { services } = this.dependencies;
+        switch(question.kind) {
+            case 'tests': {
+                const { problemId } = question;
+                const mayEditAll = hasPermission(user, 'problem:update:any');
+                if(!mayEditAll) checkPermissions(user, 'problem:update:own');
+                const source = await services.fetchSource(problemId);
+                if(!mayEditAll && source.authorId !== user.id) throw new ForbiddenError('You can only change your own problems');
+                if(!source.solution) throw new ConflictError('Save a reference solution first. The expected outputs come from it.');
+                checkLength(source.solution.code);
+                return { problemId, lines: 0, input: marker => toTestsInput(source, marker) };
+            }
+            case 'draft':
+                checkPermissions(user, 'problem:create');
+                return { lines: 0, input: marker => toDraftInput(question, marker) };
+            case 'match': {
+                checkPermissions(user, 'contest:manage');
+                const { contestId, matchId } = question;
+                const match = await services.fetchMatch(contestId, matchId);
+                checkLength(...match.codes);
+                const source = await services.fetchSource(match.problemId);
+                return { problemId: match.problemId, matchId, lines: 0, input: marker => toMatchInput(source, match, marker) };
+            }
+            default: return this.#prepareForUser(user, question);
+        }
+    }
+
+    async #prepareForUser(user: AuthUser, question: Extract<AskAI, { kind: 'explain' | 'review' | 'hints' }>): Promise<Subject> {
+        const { services } = this.dependencies;
+        const { kind } = question;
+        const submissionId = kind === 'hints' ? undefined : question.submissionId;
+        const { submission } = await services.fetchHelp(user.id, kind === 'hints' ? { problemId: question.problemId } : { submissionId: question.submissionId });
+        const subject = kind === 'hints' ? question : submission;
+        if(!subject) throw new ServiceUnavailableError('submission service');
+        if(kind === 'explain' && !FAILURES.includes(submission!.status)) throw new ConflictError('Only code that failed the tests can be explained');
+        if(kind === 'review' && submission!.status !== 'AC') throw new ConflictError('Only accepted code is reviewed. Ask for an explanation instead.');
+        checkLength(subject.code);
+
+        const { problemId, language } = subject;
+        const code = normalize(subject.code);
+        const problem = await services.fetchProblem(problemId);
+        return { problemId, submissionId, lines: code.split('\n').length, input: marker => toInput(kind, { problem, language, code, submission }, marker) };
     }
 
     /** Called by the worker. Throws if it should be tried again. */
@@ -149,11 +196,10 @@ export class FeedbackService {
         return toPublic(feedback);
     }
 
-    /** The last thing the user asked about a submission, or the last hints for a problem. Null if there is nothing. */
-    async getLatest(user: AuthUser, about: { submissionId: string } | { problemId: string }) {
+    /** The last thing the user asked about something. Null if there is nothing. */
+    async getLatest(user: AuthUser, about: FindAI) {
         await this.#forgetLost(user.id);
-        const filter = 'problemId' in about ? { ...about, kind: 'hints' as const } : about;
-        const [feedback] = await Feedbacks.find({ userId: user.id, ...filter, status: { $ne: 'FAILED' } }).sort({ createdAt: -1 }).limit(1).lean();
+        const [feedback] = await Feedbacks.find({ userId: user.id, ...about, status: { $ne: 'FAILED' } }).sort({ createdAt: -1 }).limit(1).lean();
         return feedback ? toPublic(feedback) : null;
     }
 

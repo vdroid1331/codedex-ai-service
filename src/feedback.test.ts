@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import test, { after, before, beforeEach } from 'node:test';
 
-import { AI_RESULT_CHANNEL, aiMessageSchema, DEFAULT_SETTINGS } from 'codedex-shared/contracts';
+import { AI_RESULT_CHANNEL, aiMessageSchema, DEFAULT_SETTINGS, type ProblemSource } from 'codedex-shared/contracts';
 import { type AuthUser, ConflictError, SETTINGS_KEY, UnauthorizedError } from 'codedex-shared/server';
 import Redis from 'ioredis';
 import mongoose from 'mongoose';
@@ -46,6 +46,7 @@ test('AI feedback', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_POR
 
     let submissions: Record<string, any>;
     let helpError: Error | undefined;
+    let source: ProblemSource;
     const asked: string[] = [];
     const services = {
         fetchHelp: async (userId: string, about: any) => {
@@ -53,16 +54,18 @@ test('AI feedback', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_POR
             asked.push(userId);
             return { submission: submissions[about.submissionId] };
         },
-        fetchProblem: async () => ({ title: 'Sum', difficulty: 'easy', description: 'Add.', testCases: [] })
+        fetchProblem: async () => ({ title: 'Sum', difficulty: 'easy', description: 'Add.', testCases: [] }),
+        fetchSource: async () => source,
+        fetchMatch: async () => ({ problemId: PROBLEM, language: 'PYTHON' as const, similarity: 91, codes: ['best = 0', 'top = 0'] })
     };
-    const USERS: Record<string, AuthUser> = Object.fromEntries([['ann', ['ai:use']], ['bob', ['ai:use']], ['eve', []], ['adam', ['ai:use', 'queue:manage']]]
+    const USERS: Record<string, AuthUser> = Object.fromEntries([['sam', ['ai:use', 'problem:create', 'problem:update:own']], ['mod', ['ai:use', 'contest:manage']], ['ann', ['ai:use']], ['bob', ['ai:use']], ['eve', []], ['adam', ['ai:use', 'queue:manage']]]
         .map(([id, permissions]) => [id, { id: id as string, permissions: permissions as string[], sessionId: 's', expiresAt: 0 }]));
     const authenticate = async (header?: string) => USERS[header ?? ''] ?? Promise.reject(new UnauthorizedError());
 
-    let models: Model[], app: Awaited<ReturnType<typeof createApp>>, jobs: string[], url: string;
+    let models: Model[], app: Awaited<ReturnType<typeof createApp>>, jobs: string[], waiting: string[], url: string;
     const start = async (list = models) => {
         await app?.fastify.close();
-        app = await createApp({ addJob: async id => jobs.push(id), models: list, services, authenticate });
+        app = await createApp({ addJob: async (id, canWait) => (canWait ? waiting : jobs).push(id), models: list, services, authenticate });
     };
     const call = async (user: string, method: 'GET' | 'POST', path: string, payload?: object) => {
         const response = await app.fastify.inject({ method, url: `/api/v1${path}`, payload, headers: { authorization: user } });
@@ -73,8 +76,8 @@ test('AI feedback', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_POR
     const hints = (code: string, user = 'ann') => call(user, 'POST', '/ai/feedback', { kind: 'hints', problemId: PROBLEM, language: 'C', code });
     const left = async (user = 'ann') => (await call(user, 'GET', '/ai/allowance')).data.left;
     /** What the worker does, without waiting between tries */
-    const work = async (tries = 1) => {
-        const id = jobs.shift()!;
+    const work = async (tries = 1, list = jobs) => {
+        const id = list.shift()!;
         for(let i = 1; i <= tries; i++) await app.service.answer(id, i === tries).catch(() => {});
         return (await Feedbacks.findById(id).lean())!;
     };
@@ -88,7 +91,8 @@ test('AI feedback', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_POR
         await mongoose.connection.dropDatabase();
         await Feedbacks.syncIndexes();
         await redis.flushdb();
-        [requests, answers, jobs, helpError] = [[], [google(EXPLANATION)], [], undefined];
+        [requests, answers, jobs, waiting, helpError] = [[], [google(EXPLANATION)], [], [], undefined];
+        source = { title: 'Sum', difficulty: 'easy', description: 'Add.', authorId: 'sam', solution: { language: 'PYTHON', code: 'SOLUTION' }, testCases: [{ input: '1', output: '2' }] };
         const base = { problemId: PROBLEM, language: 'PYTHON', code: 'best = 0', passed: 1, total: 5 };
         submissions = { [FAILED]: { ...base, id: FAILED, status: 'WA', message: 'Failed on hidden test 2' }, [ACCEPTED]: { ...base, id: ACCEPTED, status: 'AC' } };
         models = ['main', 'overflow'].map(name => geminiModel({ apiKey: 'secret-key', name, dailyLimit: 3, baseUrl: url }));
@@ -173,6 +177,58 @@ test('AI feedback', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_POR
         helpError = new ConflictError('This problem is in a contest right now');
         assert.deepStrictEqual([(await hints('a')).status, (await hints('a')).message], [409, 'This problem is in a contest right now']);
         assert.deepStrictEqual([jobs.length, await left()], [0, 2]);
+    });
+
+    await t.test('setters get ideas for tests of their own problems', async () => {
+        const ask = (user: string) => call(user, 'POST', '/ai/feedback', { kind: 'tests', problemId: PROBLEM });
+        source.signature = { name: 'sum', params: [{ name: 'nums', type: 'int[]' }], returns: 'int', sortAnswer: false };
+        assert.deepStrictEqual([(await ask('ann')).status, (await ask('mod')).status], [403, 403]);
+        const { status, data } = await ask('sam');
+        assert.deepStrictEqual([status, data.problemId, jobs.length, waiting.length], [201, PROBLEM, 0, 1], 'users go first');
+        const content = { tests: [{ purpose: 'Empty', code: 'test([])' }] };
+        answers = [google(content)];
+        assert.deepStrictEqual((await work(1, waiting)).content, content);
+        assert.match(requests[0].body.input, /test\(nums: int\[\]\)[^]*Input:\n1\nOutput:\n2[^]*SOLUTION/);
+        assert.strictEqual((await call('sam', 'GET', `/ai/feedback?problemId=${PROBLEM}&kind=tests`)).data.id, data.id);
+        assert.strictEqual((await call('sam', 'GET', `/ai/feedback?problemId=${PROBLEM}`)).data, null);
+
+        source.testCases = [];
+        assert.strictEqual((await ask('sam')).data.status, 'PENDING', 'other tests, another question');
+        source.solution = undefined;
+        assert.deepStrictEqual([(await ask('sam')).status, (await ask('sam')).message], [409, 'Save a reference solution first. The expected outputs come from it.']);
+        source.authorId = 'someone';
+        assert.strictEqual((await ask('sam')).status, 403);
+    });
+
+    await t.test('every draft is a new one, and one that would not work is refused', async () => {
+        const ask = (user = 'sam') => call(user, 'POST', '/ai/feedback', { kind: 'draft', topic: 'Stacks', difficulty: 'easy' });
+        assert.deepStrictEqual([(await ask('ann')).status, (await ask('mod')).status], [403, 403]);
+        const draft = {
+            title: 'Plates', difficulty: 'easy', tags: ['Stack'], description: 'Stack them.', editorial: 'A stack.', solution: 'class Solution: pass',
+            signature: { name: 'stack', params: [{ name: 'plates', type: 'int[]' }], returns: 'int', sortAnswer: false }, tests: [{ purpose: 'One', code: 'test([1])' }]
+        };
+        answers = [google(draft)];
+        const first = (await ask()).data;
+        assert.strictEqual((await ask()).data.id, first.id, 'a double click');
+        assert.deepStrictEqual((await work(1, waiting)).content, draft);
+        const second = (await ask()).data;
+        assert.notStrictEqual(second.id, first.id);
+        assert.strictEqual((await call('sam', 'GET', '/ai/feedback?kind=draft')).data.id, second.id);
+        answers = [google({ ...draft, signature: { ...draft.signature, name: 'lambda' } })];
+        assert.strictEqual((await work(1, waiting)).status, 'FAILED');
+    });
+
+    await t.test('a summary of a match, without a name', async () => {
+        const ask = (user: string) => call(user, 'POST', '/ai/feedback', { kind: 'match', contestId: ACCEPTED, matchId: FAILED });
+        assert.deepStrictEqual([(await ask('ann')).status, (await ask('sam')).status], [403, 403]);
+        const { data } = await ask('mod');
+        const content = { summary: 'Nearly the same.', alike: ['Line 1'], different: [], innocent: 'It is short.' };
+        answers = [google(content)];
+        assert.deepStrictEqual((await work(1, waiting)).content, content);
+        const { input } = requests[0].body;
+        assert.match(input, /first solution in Python[^]*1\| best = 0[^]*second solution in Python[^]*1\| top = 0/);
+        assert.ok(!input.includes('SOLUTION'), 'the reference solution stays here');
+        assert.strictEqual((await call('mod', 'GET', `/ai/feedback?matchId=${FAILED}`)).data.id, data.id);
     });
 
     await t.test('can be turned off, and is off without a provider', async () => {

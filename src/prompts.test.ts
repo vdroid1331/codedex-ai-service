@@ -3,7 +3,10 @@ import './testEnv';
 import assert from 'node:assert';
 import test, { after } from 'node:test';
 
+import { AI_KINDS } from 'codedex-shared/contracts';
+
 import { dayIn, nextDay } from './budget';
+import { mockModel } from './providers/mock';
 import { normalize, readAnswer, type Subject, toInput, toJsonSchema, toPrompt } from './prompts';
 import redis from './redis';
 
@@ -36,8 +39,8 @@ test('spaces that nobody sees make no difference', () => {
 });
 
 test('schemas only use what every provider knows', () => {
-    const text = JSON.stringify([toJsonSchema('explain'), toJsonSchema('hints'), toJsonSchema('review')]);
-    assert.ok(!/\$schema|minLength|minimum|maximum|maxItems/.test(text));
+    const text = JSON.stringify(AI_KINDS.map(toJsonSchema));
+    assert.ok(!/\$schema|minLength|maxLength|minimum|maximum|minItems|maxItems|"pattern"|"default"/.test(text));
     assert.ok(text.includes('"additionalProperties":false'));
 });
 
@@ -56,4 +59,14 @@ test('days of Google end at midnight in California, also when the clocks change'
     assert.strictEqual(nextDay('America/Los_Angeles', new Date('2026-12-30T07:59:00Z')).toISOString(), '2026-12-30T08:00:00.000Z');
     assert.strictEqual(nextDay('America/Los_Angeles', new Date('2026-11-01T07:00:00Z')).toISOString(), '2026-11-02T08:00:00.000Z');
     assert.strictEqual(nextDay('UTC', new Date('2026-12-29T12:00:00Z')).toISOString(), '2026-12-30T00:00:00.000Z');
+});
+
+test('every kind has its own task, and a made-up answer that is accepted', async () => {
+    for(const kind of AI_KINDS) {
+        const prompt = toPrompt(kind, '=== how to call test() x ===\ntest(a: int[][], b: TreeNode)\n=== end x ===');
+        assert.ok(!prompt.instructions.includes('undefined'), kind);
+        assert.ok(readAnswer(kind, (await mockModel().ask(prompt)).text, 1), kind);
+    }
+    const { text } = await mockModel().ask(toPrompt('tests', '\ntest(a: int[][], b: TreeNode)\n'));
+    assert.strictEqual(JSON.parse(text).tests[0].code, 'test([[7]], [1, 2])');
 });
