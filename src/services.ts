@@ -1,0 +1,53 @@
+// What this service needs from the others.
+import { type Help, helpSchema, REQUEST_ID_HEADER } from 'codedex-shared/contracts';
+import { ConflictError, currentRequestId, NotFoundError, type ServiceName, ServiceUnavailableError, serviceTokenHeader } from 'codedex-shared/server';
+import { z } from 'zod';
+
+import env from './env';
+import logger from './logger';
+import type { Problem } from './prompts';
+
+const problemSchema = z.object({
+    title: z.string(), difficulty: z.string(), description: z.string(), editorial: z.string().optional(),
+    testCases: z.array(z.object({ input: z.string(), output: z.string() })).default([])
+});
+
+async function get(service: ServiceName, url: string, what: string, id: string) {
+    const requestId = currentRequestId();
+    let response: Response, body: { message?: string, data?: unknown };
+    try {
+        response = await fetch(url, {
+            headers: { ...await serviceTokenHeader(env.INTERNAL_API_KEY, service), ...(requestId && { [REQUEST_ID_HEADER]: requestId }) },
+            signal: AbortSignal.timeout(5000)
+        });
+        body = await response.json() as typeof body;
+    } catch(error) {
+        logger.error({ err: error, service }, 'could not reach a service');
+        throw new ServiceUnavailableError(`${service} service`);
+    }
+    if(response.ok) return body.data;
+    if(response.status === 404) throw new NotFoundError(what, id);
+    // Such as a contest that is running. The message is for the user
+    if(response.status === 409) throw new ConflictError(String(body.message));
+    logger.error({ service, status: response.status }, 'a service refused a request');
+    throw new ServiceUnavailableError(`${service} service`);
+}
+
+export type Services = {
+    /** Throws if the user may not get help with this right now. */
+    fetchHelp(userId: string, about: { submissionId: string } | { problemId: string }): Promise<Help>;
+    /** What everyone can read about it. The problem service never sends hidden tests here. */
+    fetchProblem(problemId: string): Promise<Problem>;
+};
+
+export const services: Services = {
+    async fetchHelp(userId, about) {
+        const [name, id] = Object.entries(about)[0];
+        const url = `${env.SUBMISSION_SERVICE_URL}/internal/users/${encodeURIComponent(userId)}/help?${new URLSearchParams(about)}`;
+        return helpSchema.parse(await get('submission', url, name === 'submissionId' ? 'Submission' : 'Problem', id));
+    },
+    async fetchProblem(problemId) {
+        const url = `${env.PROBLEM_SERVICE_URL}/internal/problems/${encodeURIComponent(problemId)}/public`;
+        return problemSchema.parse(await get('problem', url, 'Problem', problemId));
+    }
+};

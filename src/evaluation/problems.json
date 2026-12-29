@@ -1,0 +1,275 @@
+{
+  "maximum-subarray": {
+    "title": "Maximum Subarray",
+    "difficulty": "medium",
+    "description": "Given an integer array `nums`, find the contiguous subarray with the largest sum and return that sum.\n\nThe subarray must contain at least one number.\n\n### Example 1\n\n- Input: `nums = [-2, 1, -3, 4, -1, 2, 1, -5, 4]`\n- Output: `6`\n- The subarray `[4, -1, 2, 1]` has the largest sum.\n\n### Example 2\n\n- Input: `nums = [5]`\n- Output: `5`\n\n### Constraints\n\n- The array has between 1 and 100,000 numbers.\n- Each number is between -10,000 and 10,000.",
+    "editorial": "Keep the best sum that ends at the current number. It is either the number alone, or the number added to the previous best.",
+    "testCases": [
+      {
+        "input": "9\n-2 1 -3 4 -1 2 1 -5 4",
+        "output": "6"
+      },
+      {
+        "input": "1\n5",
+        "output": "5"
+      }
+    ],
+    "solutions": {
+      "PYTHON": "class Solution:\n    def maxSubArray(self, nums: List[int]) -> int:\n        best, current = nums[0], 0\n        for x in nums:\n            current = max(current + x, x)\n            best = max(best, current)\n        return best",
+      "JAVA": "class Solution {\n    public int maxSubArray(int[] nums) {\n        int best = nums[0], current = 0;\n        for (int x : nums) {\n            current = Math.max(current + x, x);\n            best = Math.max(best, current);\n        }\n        return best;\n    }\n}",
+      "CPP": "class Solution {\npublic:\n    int maxSubArray(vector<int>& nums) {\n        int best = nums[0], current = 0;\n        for (int x : nums) {\n            current = max(current + x, x);\n            best = max(best, current);\n        }\n        return best;\n    }\n};"
+    }
+  },
+  "pair-with-target-sum": {
+    "title": "Pair With Target Sum",
+    "difficulty": "easy",
+    "description": "You get a list of integers `nums` and an integer `target`. Exactly one pair of numbers in the list adds up to `target`.\n\nReturn the positions of the two numbers, counted from 0, with the smaller position first. A number can't be paired with itself.\n\n### Example 1\n\n- Input: `nums = [4, 9, 1, 6], target = 7`\n- Output: `[2, 3]`\n- `nums[2] + nums[3]` is `1 + 6 = 7`.\n\n### Example 2\n\n- Input: `nums = [5, 5], target = 10`\n- Output: `[0, 1]`\n\n### Constraints\n\n- The list has between 2 and 50,000 numbers.\n- Each number, and `target`, is between -1,000,000,000 and 1,000,000,000.",
+    "editorial": "Go through the list once and remember the position of every number so far. For each number, look up whether `target` minus that number has already been seen.",
+    "testCases": [
+      {
+        "input": "4\n4 9 1 6\n7",
+        "output": "[2,3]"
+      },
+      {
+        "input": "2\n5 5\n10",
+        "output": "[0,1]"
+      }
+    ],
+    "solutions": {
+      "PYTHON": "class Solution:\n    def pairWithSum(self, nums: List[int], target: int) -> List[int]:\n        seen = {}\n        for i, x in enumerate(nums):\n            if target - x in seen:\n                return [seen[target - x], i]\n            seen[x] = i\n        return []",
+      "JAVA": "class Solution {\n    public int[] pairWithSum(int[] nums, int target) {\n        Map<Long, Integer> seen = new HashMap<>();\n        for (int i = 0; i < nums.length; i++) {\n            Integer other = seen.get((long) target - nums[i]);\n            if (other != null) return new int[]{other, i};\n            seen.put((long) nums[i], i);\n        }\n        return new int[0];\n    }\n}",
+      "CPP": "class Solution {\npublic:\n    vector<int> pairWithSum(vector<int>& nums, int target) {\n        unordered_map<long long, int> seen;\n        for (int i = 0; i < (int) nums.size(); i++) {\n            auto it = seen.find((long long) target - nums[i]);\n            if (it != seen.end()) return {it->second, i};\n            seen[nums[i]] = i;\n        }\n        return {};\n    }\n};"
+    }
+  },
+  "balanced-brackets": {
+    "title": "Balanced Brackets",
+    "difficulty": "easy",
+    "description": "A text `s` consists only of the brackets `(`, `)`, `[`, `]`, `{` and `}`. Decide whether it is balanced.\n\nIt is balanced if every opening bracket is closed by one of the same kind, and brackets are closed in the reverse order in which they were opened.\n\n### Example 1\n\n- Input: `s = \"{[]()}\"`\n- Output: `true`\n\n### Example 2\n\n- Input: `s = \"([)]\"`\n- Output: `false`\n- The round bracket is closed while the square one is still open.\n\n### Constraints\n\n- `s` has between 1 and 50,000 characters.",
+    "editorial": "Put every opening bracket on a stack. A closing bracket has to match the one on top, which is then removed. At the end the stack has to be empty.",
+    "testCases": [
+      {
+        "input": "{[]()}",
+        "output": "true"
+      },
+      {
+        "input": "([)]",
+        "output": "false"
+      }
+    ],
+    "solutions": {
+      "PYTHON": "class Solution:\n    def isBalanced(self, s: str) -> bool:\n        pairs = {\"(\": \")\", \"[\": \"]\", \"{\": \"}\"}\n        open = []\n        for c in s:\n            if c in pairs:\n                open.append(pairs[c])\n            elif not open or open.pop() != c:\n                return False\n        return not open",
+      "JAVA": "class Solution {\n    public boolean isBalanced(String s) {\n        Deque<Character> open = new ArrayDeque<>();\n        for (char c : s.toCharArray()) {\n            if (c == '(') open.push(')');\n            else if (c == '[') open.push(']');\n            else if (c == '{') open.push('}');\n            else if (open.isEmpty() || open.pop() != c) return false;\n        }\n        return open.isEmpty();\n    }\n}",
+      "CPP": "class Solution {\npublic:\n    bool isBalanced(string s) {\n        string open;\n        for (char c : s) {\n            if (c == '(') open += ')';\n            else if (c == '[') open += ']';\n            else if (c == '{') open += '}';\n            else if (open.empty() || open.back() != c) return false;\n            else open.pop_back();\n        }\n        return open.empty();\n    }\n};"
+    }
+  },
+  "turn-a-linked-list-around": {
+    "title": "Turn a Linked List Around",
+    "difficulty": "easy",
+    "description": "You get the first node, `head`, of a singly linked list. Reverse the order of its nodes and return the new first node.\n\n### Example 1\n\n- Input: `head = [3, 1, 4]`\n- Output: `[4, 1, 3]`\n\n### Example 2\n\n- Input: `head = []`\n- Output: `[]`\n\n### Constraints\n\n- The list has between 0 and 5,000 nodes.\n- Each value is between -10,000 and 10,000.",
+    "editorial": "Walk along the list and point each node to the one before it. Keep the next node in a variable first, or the rest of the list is lost.",
+    "testCases": [
+      {
+        "input": "3\n3 1 4",
+        "output": "[4,1,3]"
+      },
+      {
+        "input": "0\n",
+        "output": "[]"
+      }
+    ],
+    "solutions": {
+      "PYTHON": "class Solution:\n    def reverse(self, head: Optional[ListNode]) -> Optional[ListNode]:\n        previous = None\n        while head:\n            head.next, previous, head = previous, head, head.next\n        return previous",
+      "JAVA": "class Solution {\n    public ListNode reverse(ListNode head) {\n        ListNode previous = null;\n        while (head != null) {\n            ListNode next = head.next;\n            head.next = previous;\n            previous = head;\n            head = next;\n        }\n        return previous;\n    }\n}",
+      "CPP": "class Solution {\npublic:\n    ListNode* reverse(ListNode* head) {\n        ListNode* previous = nullptr;\n        while (head) {\n            ListNode* next = head->next;\n            head->next = previous;\n            previous = head;\n            head = next;\n        }\n        return previous;\n    }\n};"
+    }
+  },
+  "ways-up-the-stairs": {
+    "title": "Ways Up the Stairs",
+    "difficulty": "easy",
+    "description": "A staircase has `n` steps. With every move you go up either 1 or 2 steps.\n\nIn how many different ways can you get exactly to the top?\n\n### Example 1\n\n- Input: `n = 3`\n- Output: `3`\n- The ways are 1 + 1 + 1, 1 + 2 and 2 + 1.\n\n### Example 2\n\n- Input: `n = 1`\n- Output: `1`\n\n### Constraints\n\n- `n` is between 1 and 45.",
+    "editorial": "The last move came from one or two steps below. So the number of ways to a step is the sum of the ways to the two steps before it. Only those two numbers have to be kept.",
+    "testCases": [
+      {
+        "input": "3",
+        "output": "3"
+      },
+      {
+        "input": "1",
+        "output": "1"
+      }
+    ],
+    "solutions": {
+      "PYTHON": "class Solution:\n    def countWays(self, n: int) -> int:\n        previous, ways = 1, 1\n        for _ in range(n - 1):\n            previous, ways = ways, previous + ways\n        return ways",
+      "JAVA": "class Solution {\n    public int countWays(int n) {\n        int previous = 1, ways = 1;\n        for (int i = 2; i <= n; i++) {\n            int next = previous + ways;\n            previous = ways;\n            ways = next;\n        }\n        return ways;\n    }\n}",
+      "CPP": "class Solution {\npublic:\n    int countWays(int n) {\n        int previous = 1, ways = 1;\n        for (int i = 2; i <= n; i++) {\n            int next = previous + ways;\n            previous = ways;\n            ways = next;\n        }\n        return ways;\n    }\n};"
+    }
+  },
+  "longest-stretch-without-repeats": {
+    "title": "Longest Stretch Without Repeats",
+    "difficulty": "medium",
+    "description": "Find the longest part of the text `s` in which no character appears twice, and return its length. The part has to be connected.\n\n### Example 1\n\n- Input: `s = \"banana\"`\n- Output: `3`\n- The longest such part is `\"ban\"`.\n\n### Example 2\n\n- Input: `s = \"zzz\"`\n- Output: `1`\n\n### Constraints\n\n- `s` has between 1 and 50,000 characters: letters, digits and symbols, but no spaces.",
+    "editorial": "Move a window over the text. When its new last character is already inside, move the start to just after the earlier copy. Remembering the last position of each character makes that a single step.",
+    "testCases": [
+      {
+        "input": "banana",
+        "output": "3"
+      },
+      {
+        "input": "zzz",
+        "output": "1"
+      }
+    ],
+    "solutions": {
+      "PYTHON": "class Solution:\n    def longestStretch(self, s: str) -> int:\n        last = {}\n        start = best = 0\n        for i, c in enumerate(s):\n            start = max(start, last.get(c, -1) + 1)\n            last[c] = i\n            best = max(best, i - start + 1)\n        return best",
+      "JAVA": "class Solution {\n    public int longestStretch(String s) {\n        int[] last = new int[128];\n        Arrays.fill(last, -1);\n        int start = 0, best = 0;\n        for (int i = 0; i < s.length(); i++) {\n            start = Math.max(start, last[s.charAt(i)] + 1);\n            last[s.charAt(i)] = i;\n            best = Math.max(best, i - start + 1);\n        }\n        return best;\n    }\n}",
+      "CPP": "class Solution {\npublic:\n    int longestStretch(string s) {\n        vector<int> last(128, -1);\n        int start = 0, best = 0;\n        for (int i = 0; i < (int) s.size(); i++) {\n            start = max(start, last[s[i]] + 1);\n            last[s[i]] = i;\n            best = max(best, i - start + 1);\n        }\n        return best;\n    }\n};"
+    }
+  },
+  "combine-booked-times": {
+    "title": "Combine Booked Times",
+    "difficulty": "medium",
+    "description": "A room has a list of `bookings`. Each one is a pair `[start, end]`, and they are in no particular order.\n\nCombine bookings that overlap or touch, and return the times when the room is taken, sorted by start.\n\n### Example 1\n\n- Input: `bookings = [[6, 8], [1, 3], [2, 5]]`\n- Output: `[[1, 5], [6, 8]]`\n- `[1, 3]` and `[2, 5]` overlap.\n\n### Example 2\n\n- Input: `bookings = [[1, 4], [4, 9]]`\n- Output: `[[1, 9]]`\n\n### Constraints\n\n- There are between 1 and 10,000 bookings.\n- `0 <= start <= end <= 1,000,000`",
+    "editorial": "Sort the bookings by start. Each one then either begins before the last combined time ends, and can only extend it, or starts a new one.",
+    "testCases": [
+      {
+        "input": "3\n2\n6 8\n2\n1 3\n2\n2 5",
+        "output": "[[1,5],[6,8]]"
+      },
+      {
+        "input": "2\n2\n1 4\n2\n4 9",
+        "output": "[[1,9]]"
+      }
+    ],
+    "solutions": {
+      "PYTHON": "class Solution:\n    def combine(self, bookings: List[List[int]]) -> List[List[int]]:\n        taken = []\n        for start, end in sorted(bookings):\n            if taken and start <= taken[-1][1]:\n                taken[-1][1] = max(taken[-1][1], end)\n            else:\n                taken.append([start, end])\n        return taken",
+      "JAVA": "class Solution {\n    public int[][] combine(int[][] bookings) {\n        Arrays.sort(bookings, (a, b) -> Integer.compare(a[0], b[0]));\n        List<int[]> taken = new ArrayList<>();\n        for (int[] booking : bookings) {\n            int[] last = taken.isEmpty() ? null : taken.get(taken.size() - 1);\n            if (last != null && booking[0] <= last[1]) last[1] = Math.max(last[1], booking[1]);\n            else taken.add(booking);\n        }\n        return taken.toArray(new int[0][]);\n    }\n}",
+      "CPP": "class Solution {\npublic:\n    vector<vector<int>> combine(vector<vector<int>>& bookings) {\n        sort(bookings.begin(), bookings.end());\n        vector<vector<int>> taken;\n        for (auto& booking : bookings) {\n            if (!taken.empty() && booking[0] <= taken.back()[1]) taken.back()[1] = max(taken.back()[1], booking[1]);\n            else taken.push_back(booking);\n        }\n        return taken;\n    }\n};"
+    }
+  },
+  "tree-floor-by-floor": {
+    "title": "Tree Floor by Floor",
+    "difficulty": "medium",
+    "description": "Return the values of a binary tree floor by floor, starting at the `root`. Each floor is a list of its values from left to right.\n\nIn the examples, a tree is written floor by floor too, with `null` for a missing child.\n\n### Example 1\n\n- Input: `root = [5, 2, 8, null, 3]`\n- Output: `[[5], [2, 8], [3]]`\n\n### Example 2\n\n- Input: `root = []`\n- Output: `[]`\n\n### Constraints\n\n- The tree has between 0 and 2,000 nodes.\n- Each value is between -1,000 and 1,000.",
+    "editorial": "Keep a list of the nodes on the current floor. Write down their values, then replace the list with all of their children, from left to right.",
+    "testCases": [
+      {
+        "input": "5\n5 2 8 null 3",
+        "output": "[[5],[2,8],[3]]"
+      },
+      {
+        "input": "0\n",
+        "output": "[]"
+      }
+    ],
+    "solutions": {
+      "PYTHON": "class Solution:\n    def floors(self, root: Optional[TreeNode]) -> List[List[int]]:\n        result = []\n        level = [root] if root else []\n        while level:\n            result.append([node.val for node in level])\n            level = [child for node in level for child in (node.left, node.right) if child]\n        return result",
+      "JAVA": "class Solution {\n    public List<List<Integer>> floors(TreeNode root) {\n        List<List<Integer>> result = new ArrayList<>();\n        List<TreeNode> level = root == null ? List.of() : List.of(root);\n        while (!level.isEmpty()) {\n            List<Integer> values = new ArrayList<>();\n            List<TreeNode> next = new ArrayList<>();\n            for (TreeNode node : level) {\n                values.add(node.val);\n                if (node.left != null) next.add(node.left);\n                if (node.right != null) next.add(node.right);\n            }\n            result.add(values);\n            level = next;\n        }\n        return result;\n    }\n}",
+      "CPP": "class Solution {\npublic:\n    vector<vector<int>> floors(TreeNode* root) {\n        vector<vector<int>> result;\n        vector<TreeNode*> level;\n        if (root) level.push_back(root);\n        while (!level.empty()) {\n            vector<TreeNode*> next;\n            result.emplace_back();\n            for (TreeNode* node : level) {\n                result.back().push_back(node->val);\n                if (node->left) next.push_back(node->left);\n                if (node->right) next.push_back(node->right);\n            }\n            level = next;\n        }\n        return result;\n    }\n};"
+    }
+  },
+  "count-the-islands": {
+    "title": "Count the Islands",
+    "difficulty": "medium",
+    "description": "A map is a `grid` of characters: `1` is land and `0` is water. Land squares belong to the same island if they share a side. Squares that only touch at a corner don't.\n\nReturn the number of islands.\n\n### Example 1\n\n- Input: `grid = [[\"1\",\"1\",\"0\"], [\"0\",\"0\",\"0\"], [\"0\",\"1\",\"1\"]]`\n- Output: `2`\n\n### Example 2\n\n- Input: `grid = [[\"1\",\"0\"], [\"0\",\"1\"]]`\n- Output: `2`\n\n### Constraints\n\n- The grid has between 1 and 200 rows, and between 1 and 200 columns.",
+    "editorial": "Look at every square. At land that has not been visited yet, count one island and visit everything connected to it. An own stack instead of recursion avoids problems with very large islands.",
+    "testCases": [
+      {
+        "input": "3\n3\n1 1 0\n3\n0 0 0\n3\n0 1 1",
+        "output": "2"
+      },
+      {
+        "input": "2\n2\n1 0\n2\n0 1",
+        "output": "2"
+      }
+    ],
+    "solutions": {
+      "PYTHON": "class Solution:\n    def countIslands(self, grid: List[List[str]]) -> int:\n        islands = 0\n        for r in range(len(grid)):\n            for c in range(len(grid[0])):\n                if grid[r][c] != \"1\":\n                    continue\n                islands += 1\n                todo = [(r, c)]\n                while todo:\n                    y, x = todo.pop()\n                    if 0 <= y < len(grid) and 0 <= x < len(grid[0]) and grid[y][x] == \"1\":\n                        grid[y][x] = \"0\"\n                        todo += [(y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)]\n        return islands",
+      "JAVA": "class Solution {\n    public int countIslands(char[][] grid) {\n        int islands = 0;\n        for (int r = 0; r < grid.length; r++) for (int c = 0; c < grid[0].length; c++) {\n            if (grid[r][c] != '1') continue;\n            islands++;\n            Deque<int[]> todo = new ArrayDeque<>();\n            todo.push(new int[]{r, c});\n            while (!todo.isEmpty()) {\n                int[] square = todo.pop();\n                int y = square[0], x = square[1];\n                if (y < 0 || x < 0 || y >= grid.length || x >= grid[0].length || grid[y][x] != '1') continue;\n                grid[y][x] = '0';\n                todo.push(new int[]{y + 1, x});\n                todo.push(new int[]{y - 1, x});\n                todo.push(new int[]{y, x + 1});\n                todo.push(new int[]{y, x - 1});\n            }\n        }\n        return islands;\n    }\n}",
+      "CPP": "class Solution {\npublic:\n    int countIslands(vector<vector<char>>& grid) {\n        int islands = 0;\n        for (int r = 0; r < (int) grid.size(); r++) for (int c = 0; c < (int) grid[0].size(); c++) {\n            if (grid[r][c] != '1') continue;\n            islands++;\n            vector<pair<int, int>> todo{{r, c}};\n            while (!todo.empty()) {\n                auto [y, x] = todo.back();\n                todo.pop_back();\n                if (y < 0 || x < 0 || y >= (int) grid.size() || x >= (int) grid[0].size() || grid[y][x] != '1') continue;\n                grid[y][x] = '0';\n                todo.push_back({y + 1, x});\n                todo.push_back({y - 1, x});\n                todo.push_back({y, x + 1});\n                todo.push_back({y, x - 1});\n            }\n        }\n        return islands;\n    }\n};"
+    }
+  },
+  "fewest-edits-between-words": {
+    "title": "Fewest Edits Between Words",
+    "difficulty": "hard",
+    "description": "You want to turn the word `source` into the word `wanted`. One edit inserts a letter, deletes a letter, or replaces a letter with another one.\n\nReturn the smallest number of edits that is enough.\n\n### Example 1\n\n- Input: `source = \"planet\", wanted = \"plate\"`\n- Output: `2`\n- Replace `n` with `t`, then delete the `t` at the end.\n\n### Example 2\n\n- Input: `source = \"code\", wanted = \"code\"`\n- Output: `0`\n\n### Constraints\n\n- Both words have between 1 and 500 lowercase letters.",
+    "editorial": "Let `d[i][j]` be the answer for the first `i` letters of one word and the first `j` of the other. If their last letters are equal it is `d[i-1][j-1]`. Otherwise it is one more than the smallest of `d[i-1][j]`, `d[i][j-1]` and `d[i-1][j-1]`. One row at a time is enough.",
+    "testCases": [
+      {
+        "input": "planet\nplate",
+        "output": "2"
+      },
+      {
+        "input": "code\ncode",
+        "output": "0"
+      }
+    ],
+    "solutions": {
+      "PYTHON": "class Solution:\n    def fewestEdits(self, source: str, wanted: str) -> int:\n        row = list(range(len(wanted) + 1))\n        for i, a in enumerate(source, 1):\n            diagonal, row[0] = row[0], i\n            for j, b in enumerate(wanted, 1):\n                above = row[j]\n                row[j] = diagonal if a == b else 1 + min(diagonal, above, row[j - 1])\n                diagonal = above\n        return row[-1]",
+      "JAVA": "class Solution {\n    public int fewestEdits(String source, String wanted) {\n        int[] row = new int[wanted.length() + 1];\n        for (int j = 0; j < row.length; j++) row[j] = j;\n        for (int i = 1; i <= source.length(); i++) {\n            int diagonal = row[0];\n            row[0] = i;\n            for (int j = 1; j < row.length; j++) {\n                int above = row[j];\n                row[j] = source.charAt(i - 1) == wanted.charAt(j - 1) ? diagonal : 1 + Math.min(diagonal, Math.min(above, row[j - 1]));\n                diagonal = above;\n            }\n        }\n        return row[row.length - 1];\n    }\n}",
+      "CPP": "class Solution {\npublic:\n    int fewestEdits(string source, string wanted) {\n        vector<int> row(wanted.size() + 1);\n        iota(row.begin(), row.end(), 0);\n        for (size_t i = 1; i <= source.size(); i++) {\n            int diagonal = row[0];\n            row[0] = i;\n            for (size_t j = 1; j <= wanted.size(); j++) {\n                int above = row[j];\n                row[j] = source[i - 1] == wanted[j - 1] ? diagonal : 1 + min({diagonal, above, row[j - 1]});\n                diagonal = above;\n            }\n        }\n        return row.back();\n    }\n};"
+    }
+  },
+  "average-of-every-window": {
+    "title": "Average Of Every Window",
+    "difficulty": "easy",
+    "description": "You get a list of integers `nums` and a window size `k`. A window is `k` numbers that are next to each other.\n\nReturn the average of every window, from left to right. An answer that is off by at most 0.000001 is accepted.\n\n### Example 1\n\n- Input: `nums = [1, 2, 6, 3], k = 3`\n- Output: `[3, 3.6666666666666665]`\n- The windows are `[1, 2, 6]` and `[2, 6, 3]`.\n\n### Example 2\n\n- Input: `nums = [5, -5], k = 1`\n- Output: `[5, -5]`\n\n### Constraints\n\n- The list has between 1 and 50,000 numbers, each between -10,000 and 10,000.\n- `k` is at least 1 and at most the length of the list.",
+    "editorial": "Keep the sum of the current window. To move the window by one, add the number that comes in and subtract the one that goes out. Then divide the sum by `k`.",
+    "testCases": [
+      {
+        "input": "4\n1 2 6 3\n3",
+        "output": "[3,3.6666666666666665]"
+      },
+      {
+        "input": "2\n5 -5\n1",
+        "output": "[5,-5]"
+      }
+    ],
+    "solutions": {
+      "PYTHON": "class Solution:\n    def windowAverages(self, nums: List[int], k: int) -> List[float]:\n        total = sum(nums[:k])\n        averages = [total / k]\n        for i in range(k, len(nums)):\n            total += nums[i] - nums[i - k]\n            averages.append(total / k)\n        return averages",
+      "JAVA": "class Solution {\n    public double[] windowAverages(int[] nums, int k) {\n        double[] averages = new double[nums.length - k + 1];\n        long sum = 0;\n        for (int i = 0; i < nums.length; i++) {\n            sum += nums[i];\n            if (i >= k) sum -= nums[i - k];\n            if (i >= k - 1) averages[i - k + 1] = (double) sum / k;\n        }\n        return averages;\n    }\n}",
+      "CPP": "class Solution {\npublic:\n    vector<double> windowAverages(vector<int>& nums, int k) {\n        vector<double> averages;\n        long long sum = 0;\n        for (int i = 0; i < (int) nums.size(); i++) {\n            sum += nums[i];\n            if (i >= k) sum -= nums[i - k];\n            if (i >= k - 1) averages.push_back((double) sum / k);\n        }\n        return averages;\n    }\n};"
+    }
+  },
+  "numbers-in-both-lists": {
+    "title": "Numbers In Both Lists",
+    "difficulty": "easy",
+    "description": "You get two lists of integers, `first` and `second`. Return every number that is in both of them.\n\nEach number appears once in the answer, however often it is in the lists. The numbers may be in any order.\n\n### Example 1\n\n- Input: `first = [4, 1, 9, 4], second = [9, 4, 4, 7]`\n- Output: `[4, 9]`\n- `[9, 4]` is accepted too.\n\n### Example 2\n\n- Input: `first = [1, 2], second = [3]`\n- Output: `[]`\n\n### Constraints\n\n- Each list has between 1 and 50,000 numbers, each between -1,000,000,000 and 1,000,000,000.",
+    "editorial": "Put the first list in a set. Go through the second list and collect the numbers that are in the set, removing each one from it so that it is not collected twice.",
+    "testCases": [
+      {
+        "input": "4\n4 1 9 4\n4\n9 4 4 7",
+        "output": "[4,9]"
+      },
+      {
+        "input": "2\n1 2\n1\n3",
+        "output": "[]"
+      }
+    ],
+    "solutions": {
+      "PYTHON": "class Solution:\n    def inBoth(self, first: List[int], second: List[int]) -> List[int]:\n        return list(set(first) & set(second))",
+      "JAVA": "class Solution {\n    public List<Integer> inBoth(int[] first, int[] second) {\n        Set<Integer> left = new HashSet<>();\n        for (int x : first) left.add(x);\n        List<Integer> both = new ArrayList<>();\n        for (int x : second) {\n            if (left.remove(x)) both.add(x);\n        }\n        return both;\n    }\n}",
+      "CPP": "class Solution {\npublic:\n    vector<int> inBoth(vector<int>& first, vector<int>& second) {\n        unordered_set<int> left(first.begin(), first.end());\n        vector<int> both;\n        for (int x : second) {\n            if (left.erase(x)) both.push_back(x);\n        }\n        return both;\n    }\n};"
+    }
+  },
+  "rearrange-without-twins": {
+    "title": "Rearrange Without Twins",
+    "difficulty": "medium",
+    "description": "You get a word `s`. Put its letters in an order in which no two neighbours are the same.\n\nReturn any order that works, or an empty text if there is none.\n\n### Example 1\n\n- Input: `s = \"aab\"`\n- Output: `aba`\n\n### Example 2\n\n- Input: `s = \"aaab\"`\n- Output: an empty text\n\n### Constraints\n\n- `s` has between 1 and 50,000 lowercase letters.",
+    "editorial": "It is impossible exactly if one letter makes up more than half of the word, rounded up. Otherwise sort the letters by how often they appear, most frequent first, and fill the positions 0, 2, 4, … and then 1, 3, 5, …",
+    "testCases": [
+      {
+        "input": "aab",
+        "output": "aba"
+      },
+      {
+        "input": "aaab",
+        "output": ""
+      }
+    ],
+    "solutions": {
+      "PYTHON": "class Solution:\n    def rearrange(self, s: str) -> str:\n        counts = Counter(s).most_common()\n        if counts[0][1] > (len(s) + 1) // 2:\n            return \"\"\n        letters = \"\".join(c * times for c, times in counts)\n        result = [\"\"] * len(s)\n        half = (len(s) + 1) // 2\n        result[::2] = letters[:half]\n        result[1::2] = letters[half:]\n        return \"\".join(result)",
+      "JAVA": "class Solution {\n    public String rearrange(String s) {\n        int n = s.length();\n        int[] counts = new int[26];\n        for (char c : s.toCharArray()) counts[c - 'a']++;\n        int most = 0;\n        for (int i = 0; i < 26; i++) if (counts[i] > counts[most]) most = i;\n        if (counts[most] > (n + 1) / 2) return \"\";\n        char[] result = new char[n];\n        int position = 0;\n        for (int step = -1; step < 26; step++) {\n            int letter = step == -1 ? most : step;\n            while (counts[letter]-- > 0) {\n                result[position] = (char) ('a' + letter);\n                position += 2;\n                if (position >= n) position = 1;\n            }\n        }\n        return new String(result);\n    }\n}",
+      "CPP": "class Solution {\npublic:\n    string rearrange(string s) {\n        vector<pair<int, char>> counts;\n        for (char c = 'a'; c <= 'z'; c++) counts.push_back({(int) count(s.begin(), s.end(), c), c});\n        sort(counts.rbegin(), counts.rend());\n        int n = s.size();\n        if (counts[0].first > (n + 1) / 2) return \"\";\n        string result(n, ' ');\n        int i = 0;\n        for (auto [times, c] : counts) {\n            while (times-- > 0) {\n                result[i] = c;\n                i += 2;\n                if (i >= n) i = 1;\n            }\n        }\n        return result;\n    }\n};"
+    }
+  }
+}

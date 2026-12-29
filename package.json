@@ -1,0 +1,42 @@
+{
+  "name": "codedex-ai-service",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Explanations, hints and code reviews of CodeDex, written by a language model",
+  "author": "Vinayak Gupta",
+  "license": "ISC",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc && concurrently --kill-others \"tsc -w --preserveWatchOutput\" \"node --watch dist/index.js\"",
+    "start": "tsc && node dist/index.js",
+    "evaluate": "tsc && node dist/evaluation/evaluate.js",
+    "lint": "eslint .",
+    "test": "tsc && LOG_LEVEL=silent node --test \"dist/**/*.test.js\""
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@google/genai": "^3.12.0",
+    "bullmq": "^6.9.7",
+    "codedex-shared": "https://github.com/vdroid1331/codedex-shared/releases/download/v1.12.0/codedex-shared-1.12.0.tgz",
+    "dotenv": "^18.0.10",
+    "fastify": "^5.12.10",
+    "fastify-plugin": "^6.0.1",
+    "ioredis": "^6.2.0",
+    "mongoose": "^9.13.7",
+    "openai": "^7.82.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^24.19.5",
+    "concurrently": "^10.1.0",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.1",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.79.0"
+  }
+}

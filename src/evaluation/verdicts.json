@@ -1,0 +1,158 @@
+{
+  "subarray-zero": {
+    "status": "WA",
+    "passed": 3,
+    "total": 6,
+    "message": "Failed on hidden test 4"
+  },
+  "subarray-square": {
+    "status": "TLE",
+    "passed": 5,
+    "total": 6,
+    "message": "Failed on hidden test 6"
+  },
+  "pair-itself": {
+    "status": "WA",
+    "passed": 1,
+    "total": 7,
+    "message": "Failed on sample test 2\n\nInput:\n2\n5 5\n10\n\nExpected:\n[0,1]\n\nYour output:\n[0,0]"
+  },
+  "pair-values": {
+    "status": "WA",
+    "passed": 0,
+    "total": 7,
+    "message": "Failed on sample test 1\n\nInput:\n4\n4 9 1 6\n7\n\nExpected:\n[2,3]\n\nYour output:\n[1,6]"
+  },
+  "brackets-left-open": {
+    "status": "WA",
+    "passed": 2,
+    "total": 9,
+    "message": "Failed on hidden test 3"
+  },
+  "brackets-empty-pop": {
+    "status": "RE",
+    "passed": 3,
+    "total": 9,
+    "message": "Failed on hidden test 4"
+  },
+  "list-returns-end": {
+    "status": "WA",
+    "passed": 0,
+    "total": 6,
+    "message": "Failed on sample test 1\n\nInput:\n3\n3 1 4\n\nExpected:\n[4,1,3]\n\nYour output:\n[]"
+  },
+  "list-lost-rest": {
+    "status": "WA",
+    "passed": 0,
+    "total": 6,
+    "message": "Failed on sample test 1\n\nInput:\n3\n3 1 4\n\nExpected:\n[4,1,3]\n\nYour output:\n[3]"
+  },
+  "stairs-one-too-many": {
+    "status": "WA",
+    "passed": 0,
+    "total": 6,
+    "message": "Failed on sample test 1\n\nInput:\n3\n\nExpected:\n3\n\nYour output:\n5"
+  },
+  "stairs-exponential": {
+    "status": "TLE",
+    "passed": 5,
+    "total": 6,
+    "message": "Failed on hidden test 6"
+  },
+  "stretch-goes-back": {
+    "status": "WA",
+    "passed": 3,
+    "total": 8,
+    "message": "Failed on hidden test 4"
+  },
+  "stretch-off-by-one": {
+    "status": "WA",
+    "passed": 0,
+    "total": 8,
+    "message": "Failed on sample test 1\n\nInput:\nbanana\n\nExpected:\n3\n\nYour output:\n2"
+  },
+  "bookings-unsorted": {
+    "status": "WA",
+    "passed": 0,
+    "total": 6,
+    "message": "Failed on sample test 1\n\nInput:\n3\n2\n6 8\n2\n1 3\n2\n2 5\n\nExpected:\n[[1,5],[6,8]]\n\nYour output:\n[[6,8]]"
+  },
+  "bookings-shorter-end": {
+    "status": "WA",
+    "passed": 3,
+    "total": 6,
+    "message": "Failed on hidden test 4"
+  },
+  "tree-no-root": {
+    "status": "RE",
+    "passed": 1,
+    "total": 6,
+    "message": "Failed on sample test 2\n\nTraceback (most recent call last):\n  File \"solution.py\", line 6, in floors\n    result.append([node.val for node in level])\n                   ^^^^^^^^\nAttributeError: 'NoneType' object has no attribute 'val'"
+  },
+  "tree-right-first": {
+    "status": "WA",
+    "passed": 0,
+    "total": 6,
+    "message": "Failed on sample test 1\n\nInput:\n5\n5 2 8 null 3\n\nExpected:\n[[5],[2,8],[3]]\n\nYour output:\n[[5],[8,2],[3]]"
+  },
+  "islands-no-up": {
+    "status": "WA",
+    "passed": 6,
+    "total": 10,
+    "message": "Failed on hidden test 7"
+  },
+  "islands-never-marked": {
+    "status": "WA",
+    "passed": 0,
+    "total": 10,
+    "message": "Failed on sample test 1\n\nInput:\n3\n3\n1 1 0\n3\n0 0 0\n3\n0 1 1\n\nExpected:\n2\n\nYour output:\n4"
+  },
+  "edits-first-column": {
+    "status": "WA",
+    "passed": 5,
+    "total": 8,
+    "message": "Failed on hidden test 6"
+  },
+  "edits-no-replace": {
+    "status": "WA",
+    "passed": 0,
+    "total": 8,
+    "message": "Failed on sample test 1\n\nInput:\nplanet\nplate\n\nExpected:\n2\n\nYour output:\n3"
+  },
+  "window-whole-numbers": {
+    "status": "WA",
+    "passed": 0,
+    "total": 6,
+    "message": "Failed on sample test 1\n\nInput:\n4\n1 2 6 3\n3\n\nExpected:\n[3,3.6666666666666665]\n\nYour output:\n[3.0,3]"
+  },
+  "window-wrong-number": {
+    "status": "WA",
+    "passed": 0,
+    "total": 6,
+    "message": "Failed on sample test 1\n\nInput:\n4\n1 2 6 3\n3\n\nExpected:\n[3,3.6666666666666665]\n\nYour output:\n[3.0,3.3333333333333335]"
+  },
+  "both-doubles": {
+    "status": "WA",
+    "passed": 0,
+    "total": 6,
+    "message": "Failed on sample test 1\n\nInput:\n4\n4 1 9 4\n4\n9 4 4 7\n\nExpected:\n[4,9]\n\nYour output:\n[9,4,4]"
+  },
+  "both-either": {
+    "status": "WA",
+    "passed": 0,
+    "total": 6,
+    "message": "Failed on sample test 1\n\nInput:\n4\n4 1 9 4\n4\n9 4 4 7\n\nExpected:\n[4,9]\n\nYour output:\n[1,4,7,9]"
+  },
+  "twins-half": {
+    "status": "WA",
+    "passed": 0,
+    "total": 8,
+    "message": "Failed on sample test 1\n\nInput:\naab\n\nExpected:\naba\n\nYour output:"
+  },
+  "twins-order": {
+    "status": "WA",
+    "passed": 5,
+    "total": 8,
+    "message": "Failed on hidden test 6"
+  }
+}

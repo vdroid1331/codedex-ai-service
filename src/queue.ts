@@ -1,0 +1,38 @@
+import { Queue, Worker } from 'bullmq';
+import { AI_JOB, AI_QUEUE, aiJobSchema } from 'codedex-shared/contracts';
+import { currentRequestId, withRequestId } from 'codedex-shared/server';
+
+import env from './env';
+import type { FeedbackService } from './feedback';
+import logger from './logger';
+
+const connection = { host: env.REDIS_HOST, port: env.REDIS_PORT };
+const TRIES = 4;
+
+export function createQueue() {
+    const queue = new Queue(AI_QUEUE, {
+        // Without Redis, a request has to fail instead of waiting for it
+        connection: { ...connection, maxRetriesPerRequest: 2 },
+        // Tries again after 10, 20 and 40 seconds, because limits are per minute
+        defaultJobOptions: { attempts: TRIES, backoff: { type: 'exponential', delay: 10000 }, removeOnComplete: true, removeOnFail: { age: 7 * 24 * 60 * 60, count: 1000 } }
+    });
+    queue.on('error', error => logger.error({ err: error }, 'AI queue'));
+    return queue;
+}
+
+export const addJobTo = (queue: Queue) => (feedbackId: string) => queue.add(AI_JOB, { feedbackId, requestId: currentRequestId() }, { jobId: feedbackId });
+
+/** Bursts wait here instead of going over the limit per minute. */
+export function startWorker(service: FeedbackService) {
+    const worker = new Worker(AI_QUEUE, async job => {
+        const { feedbackId, requestId } = aiJobSchema.parse(job.data);
+        await withRequestId(requestId, () => service.answer(feedbackId, job.attemptsMade + 1 >= TRIES));
+    }, {
+        connection: { ...connection, maxRetriesPerRequest: null },
+        concurrency: 3,
+        limiter: { max: env.AI_PER_MINUTE, duration: 60000 }
+    });
+    worker.on('failed', (job, error) => logger.warn({ jobId: job?.id, tries: job?.attemptsMade, reason: error.message }, 'a question has to wait'));
+    worker.on('error', error => logger.error({ err: error }, 'AI worker'));
+    return worker;
+}

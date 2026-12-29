@@ -1,0 +1,35 @@
+import type { Budget } from '../budget';
+import type { Prompt } from '../prompts';
+
+/**
+ * Why there was no answer:
+ * - busy: another try in a moment can work
+ * - spent: nothing more today
+ * - blocked: the provider refused this text
+ * - broken: a wrong key, an unknown model and so on. Somebody has to look at it
+ */
+export type FailureReason = 'busy' | 'spent' | 'blocked' | 'broken';
+
+export class ProviderError extends Error {
+    constructor(readonly reason: FailureReason, message: string) {
+        super(message);
+        this.name = 'ProviderError';
+    }
+}
+
+/** One model of a provider. To use another provider, write one of these and add it to index.ts. */
+export type Model = {
+    name: string;
+    /** The company that gets to see the code */
+    provider: string;
+    unit: 'requests' | 'tokens';
+    budget: Budget;
+    /** The most that this can use of the budget */
+    estimate(prompt: Prompt): number;
+    /** Returns JSON, and what it really used if that is known by then. Throws a ProviderError */
+    ask(prompt: Prompt): Promise<{ text: string, used?: number }>;
+};
+
+/** Long enough for its thoughts, which count too. */
+export const MAX_OUTPUT_TOKENS = 8192;
+export const TIMEOUT_MS = 60000;
