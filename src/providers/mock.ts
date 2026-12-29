@@ -11,6 +11,15 @@ const ANSWERS: Record<Exclude<AIKind, 'tests'>, object> = {
         timeComplexity: 'O(n)', spaceComplexity: 'O(1)', summary: NOTE,
         issues: [{ line: 1, severity: 'info', message: 'A review would say something about this line.' }], nextStep: 'Fill in a real key to get a real review.'
     },
+    interview: { reply: `${NOTE} An interviewer would ask something now, such as what your code does for a single number.` },
+    rubric: {
+        summary: NOTE,
+        understanding: { score: 4, comment: 'Here, it would name a question you asked.' },
+        problemSolving: { score: 3, comment: 'Here, it would say something about your approach.' },
+        coding: { score: null, comment: 'Without code, there is no score.' },
+        communication: { score: 5, comment: 'Here, it would name an answer you gave.' },
+        strengths: ['You tried out the interviewer.'], improvements: ['Fill in a real key to get real feedback.']
+    },
     draft: {
         title: 'Test Draft: Largest Step', difficulty: 'easy', tags: ['Array'],
         description: `${NOTE}\n\nReturn the largest difference between two neighbors in \`nums\`.\n\n### Constraints\n\n- \`2 <= nums.length <= 1000\`\n- \`-1000 <= nums[i] <= 1000\``,

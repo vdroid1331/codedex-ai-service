@@ -12,5 +12,6 @@ export default async function feedbackRoutes(fastify: FastifyInstance, { service
     fastify.get('/allowance', async request => ok(await service.getAllowance(request.user!)));
     fastify.post('/feedback', async (request, reply) => reply.status(201).send(ok(await service.ask(request.user!, parseBody(askAISchema, request.body)))));
     fastify.get('/feedback', async request => ok(await service.getLatest(request.user!, parseBody(findAISchema, request.query))));
+    fastify.get<{ Params: { id: string } }>('/interviews/:id', async request => ok(await service.getInterview(request.user!, request.params.id)));
     fastify.get<{ Params: { id: string } }>('/feedback/:id', async request => ok(await service.get(request.user!, request.params.id)));
 }

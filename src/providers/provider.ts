@@ -24,6 +24,8 @@ export type Model = {
     name: string;
     /** The company that gets to see the code */
     provider: string;
+    /** Answers quickly and has a large limit, so it is asked first when somebody waits in an interview */
+    isQuick?: boolean;
     unit: 'requests' | 'tokens';
     budget: Budget;
     /** The most that this can use of the budget */

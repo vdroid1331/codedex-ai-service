@@ -1,5 +1,5 @@
 // What this service needs from the others.
-import { type Help, helpSchema, type MatchSource, matchSourceSchema, type ProblemSource, problemSourceSchema, REQUEST_ID_HEADER } from 'codedex-shared/contracts';
+import { type Help, helpSchema, type InterviewSource, interviewSourceSchema, type MatchSource, matchSourceSchema, type ProblemSource, problemSourceSchema, REQUEST_ID_HEADER } from 'codedex-shared/contracts';
 import { ConflictError, currentRequestId, NotFoundError, type ServiceName, ServiceUnavailableError, serviceTokenHeader } from 'codedex-shared/server';
 import { z } from 'zod';
 
@@ -36,6 +36,8 @@ async function get(service: ServiceName, url: string, what: string, id: string) 
 export type Services = {
     /** Throws if the user may not get help with this right now. */
     fetchHelp(userId: string, about: { submissionId: string } | { problemId: string }): Promise<Help>;
+    /** How an interview of this user goes. Throws if one of its problems, or this one, may not be talked about. */
+    fetchInterview(userId: string, interviewId: string, problemId?: string): Promise<InterviewSource>;
     /** What everyone can read about it. The problem service never sends hidden tests here. */
     fetchProblem(problemId: string): Promise<Problem>;
     /** The newest version, with a reference solution. It may be a secret, so check who asks. */
@@ -49,6 +51,10 @@ export const services: Services = {
         const [name, id] = Object.entries(about)[0];
         const url = `${env.SUBMISSION_SERVICE_URL}/internal/users/${encodeURIComponent(userId)}/help?${new URLSearchParams(about)}`;
         return helpSchema.parse(await get('submission', url, name === 'submissionId' ? 'Submission' : 'Problem', id));
+    },
+    async fetchInterview(userId, interviewId, problemId) {
+        const url = `${env.SUBMISSION_SERVICE_URL}/internal/users/${encodeURIComponent(userId)}/interviews/${encodeURIComponent(interviewId)}`;
+        return interviewSourceSchema.parse(await get('submission', problemId ? `${url}?${new URLSearchParams({ problemId })}` : url, 'Interview', interviewId));
     },
     async fetchProblem(problemId) {
         const url = `${env.PROBLEM_SERVICE_URL}/internal/problems/${encodeURIComponent(problemId)}/public`;

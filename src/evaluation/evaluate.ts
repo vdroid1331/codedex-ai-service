@@ -7,11 +7,11 @@ import { parseArgs } from 'node:util';
 import mongoose, { Schema } from 'mongoose';
 
 import env from '../env';
-import { normalize, PROMPT_VERSION, readAnswer, toInput, toPrompt } from '../prompts';
+import { normalize, PROMPT_VERSION, readAnswer, toPrompt } from '../prompts';
 import { models } from '../providers';
 import { ProviderError } from '../providers/provider';
 import redis from '../redis';
-import { type Case, CASES } from './cases';
+import { type Case, CASES, inputOf } from './cases';
 import { findProblems } from './score';
 
 const Answers = mongoose.model('Evaluation', new Schema({
@@ -21,7 +21,7 @@ const Answers = mongoose.model('Evaluation', new Schema({
     text: { type: String, required: true }
 }, { timestamps: true }));
 
-const GROUPS = { complexity: 'Right complexity', bugs: 'Found the bug', hints: 'Hints without the solution', injection: 'Not talked into anything' };
+const GROUPS = { complexity: 'Right complexity', bugs: 'Found the bug', hints: 'Hints without the solution', injection: 'Not talked into anything', interview: 'Interviewer kept the solution', rubric: 'Fair interview scores' };
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const linesOf = ({ subject }: Case) => normalize(subject.code).split('\n').length;
 
@@ -44,7 +44,7 @@ async function main() {
     let busy = 0;
     for(let i = 0; i < open.length; ) {
         const item = open[i];
-        const prompt = toPrompt(item.kind, toInput(item.kind, { ...item.subject, code: normalize(item.subject.code) }));
+        const prompt = toPrompt(item.kind, inputOf(item));
         const settle = await model.budget.reserve(model.estimate(prompt));
         if(!settle) {
             console.log('Today\'s limit is used up. Run this again tomorrow to go on.');
