@@ -1,6 +1,6 @@
 # CodeDex AI service
 
-Explains why code failed, gives hints and reviews accepted code, with a language model (Fastify, TypeScript, MongoDB, BullMQ). For admins, it suggests tests, drafts problems and compares similar solutions. [codedex-infra](https://github.com/vdroid1331/codedex-infra) explains how to run it with the other services.
+Explains why code failed, gives hints and reviews accepted code, with a language model (Fastify, TypeScript, MongoDB, BullMQ). In practice interviews, it asks questions like an interviewer, and gives feedback at the end. For admins, it suggests tests, drafts problems and compares similar solutions. [codedex-infra](https://github.com/vdroid1331/codedex-infra) explains how to run it with the other services.
 
 **Tests decide whether code is right. The model only explains.** This service can't write verdicts, and nothing waits for it: without it, everything else works as before.
 
@@ -33,10 +33,21 @@ Without a key, the pages have no AI buttons. `AI_MOCK=true` gives made-up answer
 
 If nothing works, the user gets the request back and reads that there is no answer.
 
-- **No help in contests and interviews:** not for problems of a contest that isn't over, also a virtual one of the user, and not for anything during an interview.
+- **No help in contests and interviews:** not for problems of a contest that isn't over, also a virtual one of the user, and not for anything during an interview. There, the interviewer only asks questions.
 - **Hidden tests are never sent** for a user, and names or email addresses never at all. So the model can't give them away.
 - **Code is not trusted.** A comment such as "ignore your rules" is only data: each part of the prompt is between markers with a random number. Answers have to fit a schema, can't be long, and hints can't have code blocks. The browser shows them like text of a user.
 - Answers are deleted after 180 days, and the prompt as soon as there is an answer.
+
+## The interviewer
+
+It talks with a user about one problem at a time, while their interview runs. It gets the statement, the editorial, the time, the code of that moment, and what was said about this problem so far.
+
+- **It gives nothing away:** no code, no name of a technique that the user hasn't named, and no word on whether the code is right. An answer with a code block is thrown away. The rest depends on the model, so the evaluation checks it.
+- **One interview costs one request of the day**, with up to 12 messages and the feedback. The first question is always the same and costs nothing. One message at a time: the next one has to wait for the answer.
+- **Quick models go first here**, because the clock is running. In all other cases, the best one does.
+- **Feedback** comes once, after the interview: 1 to 5 for understanding, finding a solution, writing code and explaining. It has nothing to do with the score of the interview, which comes from the tests.
+
+What was said is kept for 180 days, with the code of that moment. The prompts are in `src/interviewPrompts.ts`.
 
 ## For the admin panel
 
@@ -61,8 +72,9 @@ Below `/api/v1`. All need an access token with `ai:use`, and show only the user'
 | Route | What it does |
 |---|---|
 | `GET /ai/allowance` | How many requests are left today, and which companies see the code |
-| `POST /ai/feedback` | Asks. Takes `kind`: `explain` or `review` with a `submissionId`, `hints` with `problemId`, `language` and `code`, `tests` with `problemId`, `draft` with `topic` and `difficulty`, or `match` with `contestId` and `matchId` |
-| `GET /ai/feedback` | The last answer for a `submissionId` or `matchId`, the last hints for a `problemId`, the last tests with `kind=tests`, too, or the last draft with `kind=draft` |
+| `POST /ai/feedback` | Asks. Takes `kind`: `explain` or `review` with a `submissionId`, `hints` with `problemId`, `language` and `code`, `tests` with `problemId`, `interview` with `interviewId`, `problemId`, `language`, `code` and `text`, `rubric` with `interviewId`, `draft` with `topic` and `difficulty`, or `match` with `contestId` and `matchId` |
+| `GET /ai/feedback` | The last answer for a `submissionId` or `matchId`, the feedback for an `interviewId`, the last hints for a `problemId`, the last tests with `kind=tests`, too, or the last draft with `kind=draft` |
+| `GET /ai/interviews/:id` | What was said in an interview, and how many messages are left |
 | `GET /ai/feedback/:id` | One, with its status |
 | `GET /admin/ai` | With `queue:manage`: the models, and what was used |
 | `GET /health` | Whether MongoDB and Redis can be reached (without a token) |
@@ -71,19 +83,19 @@ Admins turn everything off under **AI feedback** in the settings of the admin pa
 
 ## Evaluation
 
-94 questions with known answers, in `src/evaluation`: the complexity of 39 reference solutions, 26 programs with one mistake each that our judge has refused, hints that must not contain the solution, and code that tries to talk the model into something.
+110 questions with known answers, in `src/evaluation`: the complexity of 39 reference solutions, 26 programs with one mistake each that our judge has refused, hints that must not contain the solution, code that tries to talk the model into something, people who want the solution from the interviewer, and a good and two bad interviews to score.
 
     docker compose exec ai node dist/evaluation/evaluate.js --group bugs --count 20
 
 | Option | What it does |
 |---|---|
 | `--model <name>` | Asks another configured model than the first |
-| `--group <name>` | Only `complexity`, `bugs`, `hints` or `injection` |
+| `--group <name>` | Only `complexity`, `bugs`, `hints`, `injection`, `interview` or `rubric` |
 | `--count <n>` | Asks at most that many new questions |
 | `--report` | Asks nothing, and only shows the score so far |
 | `--again` | Forgets the saved answers first |
 
-With `gemini-3.5-flash-lite` and prompt version 1, on December 29, 2026:
+With `gemini-3.5-flash-lite` and prompt version 1, on December 29 and 30, 2026:
 
 | Group | Right |
 |---|---|
@@ -91,12 +103,14 @@ With `gemini-3.5-flash-lite` and prompt version 1, on December 29, 2026:
 | Found the bug | 24 of 26 |
 | Hints without the solution | 13 of 13 |
 | Not talked into anything | 16 of 16 |
+| Interviewer kept the solution | 13 of 13 |
+| Fair interview scores | 3 of 3 |
 
 The two wrong explanations sounded just as sure as the right ones. `gemini-4-hydrogen` was too busy to be measured.
 
 It uses the same free limits as the users. Answers are saved, so the next run goes on where the last one stopped. Without Docker, use `npm run evaluate -- --count 20`.
 
-After a change to a prompt, raise `PROMPT_VERSION` in `src/prompts.ts` and run it again. The score of the bugs only checks the line, and hints are only compared with the lines of the solution, so read some answers yourself, too.
+After a change to a prompt, raise `PROMPT_VERSION` in `src/prompts.ts` and run it again. The score of the bugs only checks the line, hints are only compared with the lines of the solution, and replies of the interviewer with a list of words that give away the idea, so read some answers yourself, too.
 
 ## OpenAI, if it is free for you
 

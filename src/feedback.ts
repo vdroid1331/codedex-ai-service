@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { type AIAllowance, type AIFeedback, type AIKind, type AskAI, type AIUsage, type FindAI, AI_KINDS, MAX_AI_CODE_LENGTH } from 'codedex-shared/contracts';
+import { type AIAllowance, type AIFeedback, type AIKind, type AskAI, type AIUsage, type FindAI, AI_KINDS, type InterviewChat, type InterviewReply, type Language, MAX_AI_CODE_LENGTH, MAX_INTERVIEW_MESSAGES } from 'codedex-shared/contracts';
 import { type AuthUser, BadRequestError, checkOpen, checkPermissions, ClosedError, ConflictError, ForbiddenError, hasPermission, NotFoundError, ServiceUnavailableError, type createSettingsReader, TooManyRequestsError } from 'codedex-shared/server';
 import mongoose from 'mongoose';
 
@@ -8,6 +8,7 @@ import { toDraftInput, toMatchInput, toTestsInput } from './adminPrompts';
 import { askModels, NoAnswerError, TOMORROW } from './askModels';
 import { giveBack, GOOGLE_ZONE, leftForUser, nextDay, takeFromUser } from './budget';
 import env from './env';
+import { toInterviewInput, toRubricInput, type Turn } from './interviewPrompts';
 import logger from './logger';
 import { type FeedbackDocument, Feedbacks } from './models';
 import { normalize, PROMPT_VERSION, toInput, toPrompt } from './prompts';
@@ -33,7 +34,10 @@ type Dependencies = {
 const hasNoLimit = (user: AuthUser) => hasPermission(user, 'queue:manage');
 
 /** What a question is about, and the text for the model. */
-type Subject = { problemId?: string, submissionId?: string, matchId?: string, lines: number, input(marker?: string): string };
+type Subject = {
+    problemId?: string, submissionId?: string, matchId?: string, interviewId?: string, text?: string, language?: Language, code?: string,
+    lines: number, input(marker?: string): string
+};
 
 const FOR_ADMINS: AIKind[] = ['tests', 'draft', 'match'];
 
@@ -42,10 +46,11 @@ function checkLength(...codes: string[]) {
 }
 
 export function toPublic(feedback: FeedbackDocument): AIFeedback {
-    const { _id, kind, status, submissionId, matchId, problemId, createdAt, content, message, writtenBy } = feedback as FeedbackDocument & { createdAt: Date };
+    const { _id, kind, status, submissionId, matchId, interviewId, text, problemId, createdAt, content, message, writtenBy } = feedback as FeedbackDocument & { createdAt: Date };
     return {
         id: String(_id), kind, status, createdAt: createdAt.toISOString(),
-        ...(problemId && { problemId }), ...(submissionId && { submissionId }), ...(matchId && { matchId }), ...(content && { content }), ...(message && { message }), ...(writtenBy && { model: writtenBy })
+        ...(problemId && { problemId }), ...(submissionId && { submissionId }), ...(matchId && { matchId }), ...(interviewId && { interviewId }), ...(text && { text }),
+        ...(content && { content }), ...(message && { message }), ...(writtenBy && { model: writtenBy })
     } as AIFeedback;
 }
 
@@ -61,12 +66,14 @@ export class FeedbackService {
         const { kind } = question;
         const { input, ...about } = await this.#prepare(user, question);
         // With the same marker every time, one that can't be in the texts
-        const key = createHash('sha256').update(JSON.stringify([PROMPT_VERSION, models[0].name, kind, input('\0')])).digest('hex');
+        // An interview has one question at a time, whatever it is
+        const parts = about.interviewId ? [kind, about.interviewId] : [PROMPT_VERSION, models[0].name, kind, input('\0')];
+        const key = createHash('sha256').update(JSON.stringify(parts)).digest('hex');
         const base = { userId: user.id, kind, ...about, key, promptVersion: PROMPT_VERSION };
 
         await this.#forgetLost(user.id);
-        // Who asks for a draft again wants another one
-        const [known] = kind === 'draft' ? [] : await Feedbacks.find({ key, status: 'DONE' }).sort({ createdAt: -1 }).limit(1).lean();
+        // Who asks for a draft again wants another one, and a conversation goes on
+        const [known] = kind === 'draft' || kind === 'interview' ? [] : await Feedbacks.find({ key, status: 'DONE' }).sort({ createdAt: -1 }).limit(1).lean();
         if(known) {
             const own = await Feedbacks.findOne({ userId: user.id, key, status: 'DONE', submissionId: about.submissionId, matchId: about.matchId }).lean();
             if(own) return toPublic(own);
@@ -74,7 +81,7 @@ export class FeedbackService {
             return toPublic((await Feedbacks.create({ ...base, status: 'DONE', content, writtenBy, isCached: true })).toObject());
         }
         const pending = await Feedbacks.findOne({ userId: user.id, key, status: 'PENDING' }).lean();
-        if(pending) return toPublic(pending);
+        if(pending) return this.#sameAs(pending, about);
 
         const budgets = await Promise.all(models.map(({ budget }) => budget.read()));
         if(budgets.every(({ isSpent }) => isSpent)) throw new ClosedError(TOMORROW);
@@ -85,11 +92,11 @@ export class FeedbackService {
         } catch(error) {
             const isDouble = error instanceof mongoose.mongo.MongoServerError && error.code === 11000;
             const first = isDouble && await Feedbacks.findOne({ userId: user.id, key, status: { $ne: 'FAILED' } }).sort({ createdAt: -1 }).lean();
-            if(first) return toPublic(first);
+            if(first) return this.#sameAs(first, about);
             throw error;
         }
         // Only now, so that a double click counts once
-        if(!hasNoLimit(user)) {
+        if(!hasNoLimit(user) && !await this.#isPaid(user, about)) {
             const countedOn = await takeFromUser(user.id).catch(() => undefined);
             if(!countedOn) {
                 await Feedbacks.deleteOne({ _id: feedback._id });
@@ -107,6 +114,23 @@ export class FeedbackService {
             throw new ServiceUnavailableError('AI feedback');
         }
         return toPublic(feedback);
+    }
+
+    /** For a double click. Another message has to wait for the answer to the last one. */
+    #sameAs(feedback: FeedbackDocument, { text }: Pick<Subject, 'text'>) {
+        if((feedback.text ?? undefined) !== text) throw new ConflictError('The interviewer is still answering. Send this in a moment.');
+        return toPublic(feedback);
+    }
+
+    /** The first message pays for the whole interview, once it was answered. */
+    async #isPaid({ id: userId }: AuthUser, { interviewId }: Pick<Subject, 'interviewId'>) {
+        return Boolean(interviewId && await Feedbacks.exists({ userId, interviewId, kind: 'interview', status: 'DONE' }));
+    }
+
+    /** What was said in an interview and answered, oldest first. */
+    async #getTurns(userId: string, interviewId: string): Promise<Turn[]> {
+        const messages = await Feedbacks.find({ userId, interviewId, kind: 'interview', status: 'DONE' }).sort({ createdAt: 1 }).lean();
+        return messages.map(({ problemId, text, content, language, code }) => ({ problemId: problemId!, text: text!, reply: (content as InterviewReply).reply, language: language!, code: code ?? '' }));
     }
 
     /** Reads what the question is about, and checks whether this user may ask it. */
@@ -133,6 +157,24 @@ export class FeedbackService {
                 checkLength(...match.codes);
                 const source = await services.fetchSource(match.problemId);
                 return { problemId: match.problemId, matchId, lines: 0, input: marker => toMatchInput(source, match, marker) };
+            }
+            case 'interview': {
+                const { interviewId, problemId, language, text } = question;
+                const [interview, turns] = await Promise.all([services.fetchInterview(user.id, interviewId, problemId), this.#getTurns(user.id, interviewId)]);
+                if(!interview.isRunning) throw new ConflictError('This interview is over');
+                if(turns.length >= MAX_INTERVIEW_MESSAGES) throw new ConflictError(`You have sent all ${MAX_INTERVIEW_MESSAGES} messages of this interview`);
+                const problem = await services.fetchProblem(problemId);
+                const code = normalize(question.code);
+                return { interviewId, problemId, text, language, code, lines: 0, input: marker => toInterviewInput({ problem, problemId, interview, language, code, turns, text }, marker) };
+            }
+            case 'rubric': {
+                const { interviewId } = question;
+                const [interview, turns] = await Promise.all([services.fetchInterview(user.id, interviewId), this.#getTurns(user.id, interviewId)]);
+                if(interview.isRunning) throw new ConflictError('There is feedback once the interview is over');
+                if(interview.waiting > 0) throw new ConflictError('Your last submission is still being judged');
+                if(turns.length === 0) throw new ConflictError('There is only feedback on interviews in which you talked to the interviewer');
+                const problems = await Promise.all(interview.problems.map(({ problemId }) => services.fetchProblem(problemId)));
+                return { interviewId, lines: 0, input: marker => toRubricInput(interview, problems, turns, marker) };
             }
             default: return this.#prepareForUser(user, question);
         }
@@ -201,6 +243,16 @@ export class FeedbackService {
         await this.#forgetLost(user.id);
         const [feedback] = await Feedbacks.find({ userId: user.id, ...about, status: { $ne: 'FAILED' } }).sort({ createdAt: -1 }).limit(1).lean();
         return feedback ? toPublic(feedback) : null;
+    }
+
+    /** What the user and the interviewer said. The last message is there even without an answer, to send it again. */
+    async getInterview(user: AuthUser, interviewId: string): Promise<InterviewChat> {
+        await this.#forgetLost(user.id);
+        const messages = mongoose.isObjectIdOrHexString(interviewId) ? await Feedbacks.find({ userId: user.id, interviewId, kind: 'interview' }).sort({ createdAt: 1 }).lean() : [];
+        return {
+            messages: messages.filter(({ status }, i) => status !== 'FAILED' || i === messages.length - 1).map(toPublic) as InterviewChat['messages'],
+            left: Math.max(MAX_INTERVIEW_MESSAGES - messages.filter(({ status }) => status !== 'FAILED').length, 0)
+        };
     }
 
     async getAllowance(user: AuthUser): Promise<AIAllowance> {

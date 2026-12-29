@@ -11,7 +11,7 @@ function configuredModels(): Model[] {
         const google = { apiKey: env.GEMINI_API_KEY, baseUrl: env.GEMINI_BASE_URL };
         models.push(geminiModel({ ...google, name: env.GEMINI_MODEL, dailyLimit: env.GEMINI_DAILY_LIMIT }));
         if(env.GEMINI_OVERFLOW_MODEL !== env.GEMINI_MODEL) {
-            models.push(geminiModel({ ...google, name: env.GEMINI_OVERFLOW_MODEL, dailyLimit: env.GEMINI_OVERFLOW_DAILY_LIMIT }));
+            models.push({ ...geminiModel({ ...google, name: env.GEMINI_OVERFLOW_MODEL, dailyLimit: env.GEMINI_OVERFLOW_DAILY_LIMIT }), isQuick: true });
         }
     }
     if(env.OPENAI_ENABLED && env.OPENAI_API_KEY) {

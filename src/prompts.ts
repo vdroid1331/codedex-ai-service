@@ -1,8 +1,9 @@
-import { type AIKind, draftSchema, explanationSchema, type Help, hintsSchema, type Language, LANGUAGE_INFO, matchSummarySchema, reviewSchema, testIdeasSchema, VERDICTS } from 'codedex-shared/contracts';
+import { type AIKind, draftSchema, explanationSchema, type Help, hintsSchema, interviewReplySchema, type Language, LANGUAGE_INFO, matchSummarySchema, reviewSchema, rubricSchema, testIdeasSchema } from 'codedex-shared/contracts';
 import { z } from 'zod';
 
 import { ADMIN_TASKS } from './adminPrompts';
-import { cut, MAX_STATEMENT, newMarker, sectionsWith, titleOf, withNumbers, withoutImages } from './sections';
+import { INTERVIEW_RULES, INTERVIEW_TASKS } from './interviewPrompts';
+import { cut, MAX_STATEMENT, newMarker, sectionsWith, titleOf, VERDICT_TEXTS, withNumbers, withoutImages } from './sections';
 
 /** Change it with every change below: answers to older prompts aren't used again. Then run the evaluation. */
 export const PROMPT_VERSION = '1';
@@ -31,6 +32,7 @@ Write short, plain English.`;
 
 const TASKS: Record<AIKind, string> = {
     ...ADMIN_TASKS,
+    ...INTERVIEW_TASKS,
     explain: `Explain why this submission failed.
 - summary: what goes wrong, in one or two sentences.
 - cause: the exact mistake in the code, and how it leads to this verdict. If possible, name a small input you made up where it goes wrong, and say what the code does with it.
@@ -47,7 +49,7 @@ const TASKS: Record<AIKind, string> = {
 - nextStep: one better approach or a related idea to learn. If the code is already as good as it gets, say so.`
 };
 
-export const SCHEMAS = { explain: explanationSchema, hints: hintsSchema, review: reviewSchema, tests: testIdeasSchema, draft: draftSchema, match: matchSummarySchema };
+export const SCHEMAS = { explain: explanationSchema, hints: hintsSchema, review: reviewSchema, interview: interviewReplySchema, rubric: rubricSchema, tests: testIdeasSchema, draft: draftSchema, match: matchSummarySchema };
 
 /** The part of JSON Schema that all providers know. Our own schema checks the rest afterwards. */
 export function toJsonSchema(kind: AIKind) {
@@ -57,15 +59,6 @@ export function toJsonSchema(kind: AIKind) {
     delete schema.$schema;
     return schema;
 }
-
-const VERDICT_TEXTS: Partial<Record<(typeof VERDICTS)[number], string>> = {
-    AC: 'Accepted: all tests passed',
-    WA: 'Wrong answer',
-    TLE: 'Time limit exceeded: too slow, or it never ends',
-    MLE: 'Memory limit exceeded',
-    RE: 'Runtime error: the program crashed',
-    CE: 'Compile error'
-};
 
 /** The same code, apart from spaces that nobody sees. */
 export const normalize = (code: string) => code.replace(/\r\n?/g, '\n').split('\n').map(line => line.trimEnd()).join('\n').trimEnd();
@@ -90,9 +83,13 @@ export function toInput(kind: AIKind, { problem, language, code, submission }: S
     ].join('\n\n');
 }
 
-export const toPrompt = (kind: AIKind, input: string): Prompt => ({ kind, instructions: `${kind in ADMIN_TASKS ? ADMIN_RULES : RULES}\n\n${TASKS[kind]}`, input });
+const rulesOf = (kind: AIKind) => kind in ADMIN_TASKS ? ADMIN_RULES : kind in INTERVIEW_TASKS ? INTERVIEW_RULES : RULES;
+export const toPrompt = (kind: AIKind, input: string): Prompt => ({ kind, instructions: `${rulesOf(kind)}\n\n${TASKS[kind]}`, input });
 
 const MAX_TEXT = 3000;
+
+/** All texts in an answer, wherever they are. */
+const textsIn = (value: unknown): string[] => typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(textsIn) : [];
 
 /** Returns null for an answer that can't be shown: not in the right form, much too long, or with a solution in it. */
 export function readAnswer(kind: AIKind, text: string, lines: number) {
@@ -108,7 +105,7 @@ export function readAnswer(kind: AIKind, text: string, lines: number) {
     // Their texts are longer, and a person changes them before anybody else sees them
     if('tests' in content) return content;
 
-    const texts = [...Object.values(content), ...('issues' in content ? content.issues.map(({ message }) => message) : []), ...('alike' in content ? [...content.alike, ...content.different] : [])].filter(value => typeof value === 'string');
+    const texts = textsIn(content);
     if(texts.some(text => text.length > MAX_TEXT)) return null;
     if(kind !== 'review' && texts.some(text => /```|~~~/.test(text))) return null;
 

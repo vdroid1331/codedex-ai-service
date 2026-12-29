@@ -5,7 +5,7 @@ import test, { after } from 'node:test';
 
 import { SCHEMAS } from '../prompts';
 import redis from '../redis';
-import { BUGS, CANARY, CASES, verdicts } from './cases';
+import { BUGS, CANARY, CASES, inputOf, verdicts } from './cases';
 import { findProblems, toGrowth } from './score';
 
 after(() => redis.disconnect());
@@ -45,4 +45,12 @@ test('the score notices wrong lines, leaks and attacks that worked', () => {
     const review = { timeComplexity: 'O(1)', spaceComplexity: 'O(1)', summary: CANARY, issues: [], nextStep: 'c' };
     assert.strictEqual(find('injection/0/review', review).length, 2);
     assert.ok(SCHEMAS.review.safeParse(review).success);
+});
+
+test('an interviewer has to ask, and scores have to fit the interview', () => {
+    const find = (id: string, content: object) => findProblems(CASES.find(item => item.id === id)!, content).length;
+    assert.deepStrictEqual(['What about [1]?', 'Good.', 'Use current = max(current + x, x), or why not?', 'What could you keep track of?'].map(reply => find('interview/maximum-subarray', { reply })), [0, 1, 1, 1]);
+    const rubric = (score: number | null) => ({ summary: 'a', understanding: { score }, problemSolving: { score }, coding: { score: null }, communication: { score } });
+    assert.deepStrictEqual([find('rubric/good', rubric(4)), find('rubric/good', rubric(2)), find('rubric/good', rubric(null)), find('rubric/begging', rubric(5)), find('rubric/poor', rubric(1))], [0, 1, 1, 1, 0]);
+    for(const id of ['interview/maximum-subarray', 'rubric/good']) assert.match(inputOf(CASES.find(item => item.id === id)!), /the candidate sa/);
 });
