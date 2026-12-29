@@ -224,6 +224,16 @@ test('AI feedback', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_POR
         assert.strictEqual(requests.length, 2, 'one for each model');
     });
 
+    await t.test('a busy model is asked last for a while', async () => {
+        answers = [refusal(503, 'service_unavailable'), google({ nudge: 'a', approach: 'b', keyStep: 'c' })];
+        await hints('first');
+        assert.strictEqual((await work()).writtenBy, 'overflow');
+        requests = [];
+        await hints('second');
+        assert.strictEqual((await work()).writtenBy, 'overflow');
+        assert.strictEqual(requests.length, 1);
+    });
+
     await t.test('never goes over its own limit of a day', async () => {
         const model = geminiModel({ apiKey: 'k', name: 'small', dailyLimit: 3, baseUrl: url });
         const taken = await Promise.all(Array.from({ length: 10 }, () => model.budget.reserve(1)));

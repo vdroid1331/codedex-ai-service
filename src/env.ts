@@ -23,17 +23,17 @@ const env = loadEnv({
     /** Requests of one user in a day. Admins have no limit */
     AI_USER_DAILY_LIMIT: limit(5),
     /** Of all users together. Keep it a little below the smallest limit of the models */
-    AI_PER_MINUTE: limit(5).refine(value => value > 0, 'Has to be at least 1'),
+    AI_PER_MINUTE: limit(4).refine(value => value > 0, 'Has to be at least 1'),
     /** Made-up answers instead of a model, for tests */
     AI_MOCK: flag(),
 
     /** Without it, there is no AI feedback */
     GEMINI_API_KEY: envTypes.text().optional(),
     GEMINI_MODEL: envTypes.text().default('gemini-4-hydrogen'),
-    GEMINI_DAILY_LIMIT: limit(200),
+    GEMINI_DAILY_LIMIT: limit(20),
     /** Asked when the first one is busy or used up */
     GEMINI_OVERFLOW_MODEL: envTypes.text().default('gemini-3.5-flash-lite'),
-    GEMINI_OVERFLOW_DAILY_LIMIT: limit(200),
+    GEMINI_OVERFLOW_DAILY_LIMIT: limit(500),
     /** Only for tests */
     GEMINI_BASE_URL: envTypes.url().optional(),
 

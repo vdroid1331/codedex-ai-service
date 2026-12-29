@@ -2,6 +2,7 @@ import env from './env';
 import redis from './redis';
 
 const TWO_DAYS = 2 * 24 * 60 * 60;
+const REST_SECONDS = 5 * 60;
 
 /** When the free limits start again: Google counts in Pacific time, OpenAI in UTC. */
 export type Zone = 'America/Los_Angeles' | 'UTC';
@@ -50,6 +51,15 @@ export class Budget {
     /** The provider says that today's limit is used up, whatever we have counted. */
     async markSpent() {
         await redis.set(this.#spentKey(dayIn(this.zone)), '1', 'EX', TWO_DAYS);
+    }
+
+    /** The provider has too much to do right now, so others are asked first for a while. */
+    async rest() {
+        await redis.set(`ai:resting:${this.name}`, '1', 'EX', REST_SECONDS);
+    }
+
+    async isResting() {
+        return await redis.exists(`ai:resting:${this.name}`) === 1;
     }
 
     async read() {

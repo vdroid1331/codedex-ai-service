@@ -32,4 +32,5 @@ export type Model = {
 
 /** Long enough for its thoughts, which count too. */
 export const MAX_OUTPUT_TOKENS = 8192;
-export const TIMEOUT_MS = 60000;
+/** Someone is waiting, and another model can still be asked. */
+export const TIMEOUT_MS = 30000;

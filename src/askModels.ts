@@ -12,10 +12,16 @@ export class NoAnswerError extends Error {
 
 export const TOMORROW = 'AI feedback is back tomorrow. Today\'s free limit is used up.';
 
+/** Busy ones last, so that nobody waits for them if another one can answer. */
+async function inOrder(models: Model[]) {
+    const resting = await Promise.all(models.map(({ budget }) => budget.isResting()));
+    return [...models.filter((_, i) => !resting[i]), ...models.filter((_, i) => resting[i])];
+}
+
 /** Asks one model after the other, until one has an answer that can be shown. */
 export async function askModels(models: Model[], prompt: Prompt, lines: number) {
     const reasons = new Set<FailureReason>();
-    for(const model of models) {
+    for(const model of await inOrder(models)) {
         const settle = await model.budget.reserve(model.estimate(prompt));
         if(!settle) {
             reasons.add('spent');
@@ -33,6 +39,7 @@ export async function askModels(models: Model[], prompt: Prompt, lines: number) 
             if(!(error instanceof ProviderError)) throw error;
             reasons.add(error.reason);
             if(error.reason === 'spent') await model.budget.markSpent();
+            if(error.reason === 'busy') await model.budget.rest();
             logger[error.reason === 'broken' ? 'error' : 'warn']({ model: model.name, reason: error.reason, detail: error.message }, 'no answer from a model');
         }
     }

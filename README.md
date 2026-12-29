@@ -10,7 +10,14 @@ It uses Gemini's free tier.
 
 1. Make a key at https://aistudio.google.com/apikey, in a project **without billing**. Then Google can't charge anything.
 2. Put it into `GEMINI_API_KEY` in `.env`: the one of codedex-infra with Docker Compose, else the one here.
-3. Look up the limits of your project at https://aistudio.google.com/rate-limit, and set `GEMINI_DAILY_LIMIT`, `GEMINI_OVERFLOW_DAILY_LIMIT` and `AI_PER_MINUTE`. The defaults are guesses, because Google shows the numbers only there.
+3. Compare the limits of your project at https://aistudio.google.com/rate-limit with these. If they differ, change them in `.env`.
+
+| On December 29, 2026 | A minute | A day | Setting |
+|---|---|---|---|
+| `gemini-4-hydrogen`, asked first | 5 | 20 | `GEMINI_DAILY_LIMIT=20` |
+| `gemini-3.5-flash-lite`, asked when the first can't answer | 15 | 500 | `GEMINI_OVERFLOW_DAILY_LIMIT=500` |
+
+`AI_PER_MINUTE=4` is for both together, a little below the smaller one.
 
 Without a key, the pages have no AI buttons. `AI_MOCK=true` gives made-up answers, to try out the pages.
 
@@ -21,7 +28,7 @@ Without a key, the pages have no AI buttons. `AI_MOCK=true` gives made-up answer
 1. The browser posts a question. The submission service says whether help is allowed, and gives the code and verdict. The problem service gives what everyone can read about the problem.
 2. If the same question was asked before, by anyone, the saved answer comes back at once and costs nothing.
 3. Otherwise it counts towards the user's limit of the day and goes into `AIQueue`, which asks no more than `AI_PER_MINUTE`.
-4. The worker asks the first model. If its limit is used up or it fails, it asks the next one.
+4. The worker asks the first model. If its limit is used up or it fails, it asks the next one. A model that was too busy is asked last for five minutes.
 5. The answer is checked, saved and published to the Redis channel `ai:result`. The socket service forwards it to the user.
 
 If nothing works, the user gets the request back and reads that there is no answer.
@@ -59,6 +66,17 @@ Admins turn everything off under **AI feedback** in the settings of the admin pa
 | `--count <n>` | Asks at most that many new questions |
 | `--report` | Asks nothing, and only shows the score so far |
 | `--again` | Forgets the saved answers first |
+
+With `gemini-3.5-flash-lite` and prompt version 1, on December 29, 2026:
+
+| Group | Right |
+|---|---|
+| Complexity | 17 of 17 asked, of 39 |
+| Found the bug | 24 of 26 |
+| Hints without the solution | 13 of 13 |
+| Not talked into anything | 16 of 16 |
+
+The two wrong explanations sounded just as sure as the right ones. `gemini-4-hydrogen` was too busy to be measured.
 
 It uses the same free limits as the users. Answers are saved, so the next run goes on where the last one stopped. Without Docker, use `npm run evaluate -- --count 20`.
 
