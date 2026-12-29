@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto';
+
 import type { AIKind } from 'codedex-shared/contracts';
 
 import { Budget, GOOGLE_ZONE } from '../budget';
-import type { Model } from './provider';
+import type { Embedder, Model } from './provider';
 
 const NOTE = 'This is a test answer. No AI model has read your code.';
 const ANSWERS: Record<Exclude<AIKind, 'tests'>, object> = {
@@ -61,4 +63,19 @@ export const mockModel = (): Model => ({
     budget: new Budget('test-model', 100000, GOOGLE_ZONE),
     estimate: () => 1,
     ask: async ({ kind, input }) => ({ text: JSON.stringify(kind === 'tests' ? testsFor(input) : ANSWERS[kind]) })
+});
+
+const MOCK_DIMENSIONS = 256;
+
+/** Texts with the same words are close, so the pages show something that makes sense. */
+export const mockEmbedder = (): Embedder => ({
+    name: 'test-embedding',
+    provider: NOBODY,
+    budget: new Budget('test-embedding', 100000, GOOGLE_ZONE),
+    embed: async texts => texts.map(text => {
+        const vector = new Array<number>(MOCK_DIMENSIONS).fill(0);
+        for(const word of new Set(text.toLowerCase().match(/[a-z]{4,}/g))) vector[createHash('sha256').update(word).digest().readUInt32BE() % MOCK_DIMENSIONS]++;
+        const length = Math.hypot(...vector) || 1;
+        return vector.map(value => value / length);
+    })
 });

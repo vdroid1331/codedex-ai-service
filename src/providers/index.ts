@@ -1,8 +1,8 @@
 import env from '../env';
-import { geminiModel } from './gemini';
-import { mockModel } from './mock';
+import { geminiEmbedder, geminiModel } from './gemini';
+import { mockEmbedder, mockModel } from './mock';
 import { openAIModel } from './openai';
-import type { Model } from './provider';
+import type { Embedder, Model } from './provider';
 
 function configuredModels(): Model[] {
     if(env.AI_MOCK) return [mockModel()];
@@ -20,5 +20,14 @@ function configuredModels(): Model[] {
     return models;
 }
 
+function configuredEmbedder(): Embedder | undefined {
+    if(env.AI_MOCK) return mockEmbedder();
+    if(!env.GEMINI_API_KEY) return undefined;
+    return geminiEmbedder({ apiKey: env.GEMINI_API_KEY, baseUrl: env.GEMINI_BASE_URL, name: env.GEMINI_EMBEDDING_MODEL, dailyLimit: env.GEMINI_EMBEDDING_DAILY_LIMIT });
+}
+
 /** In the order they are asked. Without any, there is no AI feedback. */
 export const models = configuredModels();
+
+/** Without one, similar problems are those with the same tags. */
+export const embedder = configuredEmbedder();

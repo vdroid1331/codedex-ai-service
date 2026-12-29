@@ -34,6 +34,16 @@ export type Model = {
     ask(prompt: Prompt): Promise<{ text: string, used?: number }>;
 };
 
+/** Turns texts into vectors that are close to each other if the texts are alike. */
+export type Embedder = {
+    /** Also says how the vectors were made, because others can't be compared with them */
+    name: string;
+    provider: string;
+    budget: Budget;
+    /** One vector for each text, in the same order. Throws a ProviderError */
+    embed(texts: string[]): Promise<number[][]>;
+};
+
 /** `maxTokens` is long enough for its thoughts, which count too. After `timeoutMs`, another model can still be asked. */
 export const effortFor = (kind: AIKind) => kind === 'tests' || kind === 'draft'
     ? { maxTokens: 24576, timeoutMs: 60000, thinking: 'medium' } as const

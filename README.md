@@ -1,6 +1,6 @@
 # CodeDex AI service
 
-Explains why code failed, gives hints and reviews accepted code, with a language model (Fastify, TypeScript, MongoDB, BullMQ). In practice interviews, it asks questions like an interviewer, and gives feedback at the end. For admins, it suggests tests, drafts problems and compares similar solutions. [codedex-infra](https://github.com/vdroid1331/codedex-infra) explains how to run it with the other services.
+Explains why code failed, gives hints and reviews accepted code, with a language model (Fastify, TypeScript, MongoDB, BullMQ). In practice interviews, it asks questions like an interviewer, and gives feedback at the end. It makes the vectors with which similar problems are found. For admins, it suggests tests, drafts problems and compares similar solutions. [codedex-infra](https://github.com/vdroid1331/codedex-infra) explains how to run it with the other services.
 
 **Tests decide whether code is right. The model only explains.** This service can't write verdicts, and nothing waits for it: without it, everything else works as before.
 
@@ -16,10 +16,11 @@ It uses Gemini's free tier.
 |---|---|---|---|
 | `gemini-4-hydrogen`, asked first | 5 | 20 | `GEMINI_DAILY_LIMIT=20` |
 | `gemini-3.5-flash-lite`, asked when the first can't answer | 15 | 500 | `GEMINI_OVERFLOW_DAILY_LIMIT=500` |
+| `gemini-embedding-2`, for similar problems | 100 | 1000 | `GEMINI_EMBEDDING_DAILY_LIMIT=1000` |
 
-`AI_PER_MINUTE=4` is for both together, a little below the smaller one.
+`AI_PER_MINUTE=4` is for the first two together, a little below the smaller one.
 
-Without a key, the pages have no AI buttons. `AI_MOCK=true` gives made-up answers, to try out the pages.
+Without a key, the pages have no AI buttons, and similar problems are those with the same tags. `AI_MOCK=true` gives made-up answers, to try out the pages.
 
 **Google may use what is sent to improve its models, and people may read it.** That is fine for practice code, but not for code of an employer or anything private. The pages say so next to each button. Read the [terms](https://ai.google.dev/gemini-api/terms) before you let the public in: among other things, users in the EEA, the UK and Switzerland need the paid tier.
 
@@ -48,6 +49,17 @@ It talks with a user about one problem at a time, while their interview runs. It
 - **Feedback** comes once, after the interview: 1 to 5 for understanding, finding a solution, writing code and explaining. It has nothing to do with the score of the interview, which comes from the tests.
 
 What was said is kept for 180 days, with the code of that moment. The prompts are in `src/interviewPrompts.ts`.
+
+## Similar problems
+
+Every minute, `src/embeddings.ts` asks the problem service for published problems that have no vector yet, up to 20, and lets `gemini-embedding-2` turn their titles and statements into 768 numbers each. The problem service saves and compares them, and its README says how.
+
+- **Each text counts as one request**, also when 20 are sent together. So a new problem gets its vector within a minute or two, and a collection of 2,000 needs two or three days.
+- A vector is only made again if the text or the model changes.
+- Nothing of users is sent, and no problem before it is published.
+- `AI_MOCK=true` compares the words instead, and without a key, only tags count.
+
+This model makes a single vector out of a list of strings, so each text has to be its own content. It also takes the task as a part of the text, not as a setting.
 
 ## For the admin panel
 

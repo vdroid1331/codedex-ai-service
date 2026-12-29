@@ -1,5 +1,5 @@
 // What this service needs from the others.
-import { type Help, helpSchema, type InterviewSource, interviewSourceSchema, type MatchSource, matchSourceSchema, type ProblemSource, problemSourceSchema, REQUEST_ID_HEADER } from 'codedex-shared/contracts';
+import { type Help, helpSchema, type InterviewSource, interviewSourceSchema, type MatchSource, matchSourceSchema, type ProblemSource, problemSourceSchema, REQUEST_ID_HEADER, type SaveEmbeddings, type TextsToEmbed, textsToEmbedSchema } from 'codedex-shared/contracts';
 import { ConflictError, currentRequestId, NotFoundError, type ServiceName, ServiceUnavailableError, serviceTokenHeader } from 'codedex-shared/server';
 import { z } from 'zod';
 
@@ -12,12 +12,13 @@ const problemSchema = z.object({
     testCases: z.array(z.object({ input: z.string(), output: z.string() })).default([])
 });
 
-async function get(service: ServiceName, url: string, what: string, id: string) {
+async function get(service: ServiceName, url: string, what: string, id: string, sent?: object) {
     const requestId = currentRequestId();
     let response: Response, body: { message?: string, data?: unknown };
     try {
         response = await fetch(url, {
-            headers: { ...await serviceTokenHeader(env.INTERNAL_API_KEY, service), ...(requestId && { [REQUEST_ID_HEADER]: requestId }) },
+            headers: { ...await serviceTokenHeader(env.INTERNAL_API_KEY, service), ...(requestId && { [REQUEST_ID_HEADER]: requestId }), ...(sent && { 'content-type': 'application/json' }) },
+            ...(sent && { method: 'POST', body: JSON.stringify(sent) }),
             signal: AbortSignal.timeout(5000)
         });
         body = await response.json() as typeof body;
@@ -46,7 +47,14 @@ export type Services = {
     fetchMatch(contestId: string, matchId: string): Promise<MatchSource>;
 };
 
-export const services: Services = {
+/** For similar problems. */
+export type TextServices = {
+    /** Published problems without a vector of this model, or with one from an older text. */
+    fetchTexts(model: string): Promise<TextsToEmbed>;
+    saveEmbeddings(embeddings: SaveEmbeddings): Promise<void>;
+};
+
+export const services: Services & TextServices = {
     async fetchHelp(userId, about) {
         const [name, id] = Object.entries(about)[0];
         const url = `${env.SUBMISSION_SERVICE_URL}/internal/users/${encodeURIComponent(userId)}/help?${new URLSearchParams(about)}`;
@@ -67,5 +75,12 @@ export const services: Services = {
     async fetchMatch(contestId, matchId) {
         const url = `${env.SUBMISSION_SERVICE_URL}/internal/contests/${encodeURIComponent(contestId)}/matches/${encodeURIComponent(matchId)}`;
         return matchSourceSchema.parse(await get('submission', url, 'Match', matchId));
+    },
+    async fetchTexts(model) {
+        const url = `${env.PROBLEM_SERVICE_URL}/internal/embeddings/missing?${new URLSearchParams({ model })}`;
+        return textsToEmbedSchema.parse(await get('problem', url, 'Texts', model));
+    },
+    async saveEmbeddings(embeddings) {
+        await get('problem', `${env.PROBLEM_SERVICE_URL}/internal/embeddings`, 'Problems', embeddings.model, embeddings);
     }
 };

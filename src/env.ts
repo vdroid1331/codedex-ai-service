@@ -34,6 +34,9 @@ const env = loadEnv({
     /** Asked when the first one is busy or used up */
     GEMINI_OVERFLOW_MODEL: envTypes.text().default('gemini-3.5-flash-lite'),
     GEMINI_OVERFLOW_DAILY_LIMIT: limit(500),
+    /** Finds similar problems. Every text counts as one request, also in a batch */
+    GEMINI_EMBEDDING_MODEL: envTypes.text().default('gemini-embedding-2'),
+    GEMINI_EMBEDDING_DAILY_LIMIT: limit(1000),
     /** Only for tests */
     GEMINI_BASE_URL: envTypes.url().optional(),
 

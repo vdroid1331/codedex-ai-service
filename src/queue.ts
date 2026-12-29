@@ -9,6 +9,10 @@ import logger from './logger';
 const connection = { host: env.REDIS_HOST, port: env.REDIS_PORT };
 const TRIES = 4;
 
+const EMBEDDING_QUEUE = 'EmbeddingQueue';
+// Made-up vectors are quick, and tests wait for them
+const EMBED_EVERY_MS = env.AI_MOCK ? 3000 : 60 * 1000;
+
 export function createQueue() {
     const queue = new Queue(AI_QUEUE, {
         // Without Redis, a request has to fail instead of waiting for it
@@ -40,4 +44,16 @@ export function startWorker(service: FeedbackService) {
     worker.on('failed', (job, error) => logger.warn({ jobId: job?.id, tries: job?.attemptsMade, reason: error.message }, 'a question has to wait'));
     worker.on('error', error => logger.error({ err: error }, 'AI worker'));
     return worker;
+}
+
+/** Looks for new problems again and again. Redis keeps the schedule, so that with several instances, only one does it. */
+export async function startEmbedding(embedMissing: () => Promise<unknown>) {
+    const queue = new Queue(EMBEDDING_QUEUE, { connection: { ...connection, maxRetriesPerRequest: null }, defaultJobOptions: { removeOnComplete: true, removeOnFail: { count: 100 } } });
+    const worker = new Worker(EMBEDDING_QUEUE, embedMissing, { connection: { ...connection, maxRetriesPerRequest: null } });
+    // Such as the problem service, which may still be starting. The next try comes anyway
+    worker.on('failed', (_job, error) => logger.warn({ reason: error.message }, 'could not compare new problems'));
+    worker.on('error', error => logger.error({ err: error }, 'embedding worker'));
+    queue.on('error', error => logger.error({ err: error }, 'embedding queue'));
+    await queue.upsertJobScheduler('look', { every: EMBED_EVERY_MS });
+    return { queue, worker };
 }

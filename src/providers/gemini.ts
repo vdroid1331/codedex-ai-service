@@ -2,7 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 
 import { Budget, GOOGLE_ZONE } from '../budget';
 import { toJsonSchema } from '../prompts';
-import { effortFor, type Model, ProviderError } from './provider';
+import { effortFor, type Embedder, type Model, ProviderError } from './provider';
 
 const BLOCKED = ['safety', 'recitation', 'prohibited_content', 'spii', 'blocklist', 'language', 'content_blocked'];
 
@@ -34,6 +34,34 @@ export function geminiModel({ apiKey, name, dailyLimit, baseUrl }: Options): Mod
                 throw new ProviderError('blocked', `Gemini answered with the status ${interaction.status}`);
             }
             return { text: interaction.output_text };
+        }
+    };
+}
+
+/** Smaller than the default of 3072, and nearly as good. */
+const DIMENSIONS = 768;
+
+/** https://ai.google.dev/gemini-api/docs/embeddings */
+export function geminiEmbedder({ apiKey, name, dailyLimit, baseUrl }: Options): Embedder {
+    const client = new GoogleGenAI({ apiKey, ...(baseUrl && { httpOptions: { baseUrl } }) });
+    return {
+        name: `${name}/${DIMENSIONS}`,
+        provider: 'Google',
+        budget: new Budget(name, dailyLimit, GOOGLE_ZONE),
+        async embed(texts) {
+            const { embeddings = [] } = await client.models.embedContent({
+                model: name,
+                // Each in its own content: this model makes a single vector out of a list of strings
+                contents: texts.map(text => ({ parts: [{ text: `task: sentence similarity | query: ${text}` }] })),
+                config: { outputDimensionality: DIMENSIONS, abortSignal: AbortSignal.timeout(30000) }
+            }).catch(error => {
+                throw toProviderError(error);
+            });
+            const vectors = embeddings.map(({ values }) => values ?? []);
+            if(vectors.length !== texts.length || vectors.some(({ length }) => length !== DIMENSIONS)) {
+                throw new ProviderError('broken', `Gemini gave ${vectors.length} vectors for ${texts.length} texts`);
+            }
+            return vectors;
         }
     };
 }

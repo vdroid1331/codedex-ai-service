@@ -13,7 +13,7 @@ import logger from './logger';
 import { type FeedbackDocument, Feedbacks } from './models';
 import { normalize, PROMPT_VERSION, toInput, toPrompt } from './prompts';
 import { NOBODY } from './providers/mock';
-import type { Model } from './providers/provider';
+import type { Embedder, Model } from './providers/provider';
 import type { Services } from './services';
 
 /** After that, a job must have got lost. */
@@ -23,6 +23,8 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 type Dependencies = {
     models: Model[];
+    /** Only for the numbers in the admin panel */
+    embedder?: Embedder;
     services: Services;
     readSettings: ReturnType<typeof createSettingsReader>;
     addJob(feedbackId: string, canWait: boolean): Promise<unknown>;
@@ -267,7 +269,9 @@ export class FeedbackService {
 
     /** For the admin panel. */
     async getUsage(): Promise<AIUsage> {
-        const [used, groups] = await Promise.all([
+        const { embedder } = this.dependencies;
+        const [compared, used, groups] = await Promise.all([
+            embedder?.budget.read(),
             Promise.all(this.dependencies.models.map(async ({ name, provider, unit, budget }) => ({ name, provider, unit, limit: budget.limit, ...await budget.read() }))),
             Feedbacks.aggregate<{ _id: { kind: string, status: string, isCached: boolean }, count: number }>([
                 { $match: { createdAt: { $gte: new Date(Date.now() - WEEK_MS) } } },
@@ -279,6 +283,7 @@ export class FeedbackService {
         return {
             models: used,
             kinds: AI_KINDS.map(kind => ({ kind, done: count(kind, 'DONE', false), failed: count(kind, 'FAILED', false), cached: count(kind, 'DONE', true) })),
+            embedding: embedder && compared ? { name: embedder.name, provider: embedder.provider, limit: embedder.budget.limit, ...compared } : null,
             perUser: env.AI_USER_DAILY_LIMIT,
             perMinute: env.AI_PER_MINUTE,
             promptVersion: PROMPT_VERSION,
