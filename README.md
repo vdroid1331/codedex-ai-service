@@ -18,6 +18,8 @@ It uses Gemini's free tier.
 | `gemini-3.5-flash-lite`, asked when the first can't answer | 15 | 500 | `GEMINI_OVERFLOW_DAILY_LIMIT=500` |
 | `gemini-embedding-2`, for similar problems | 100 | 1000 | `GEMINI_EMBEDDING_DAILY_LIMIT=1000` |
 
+These start again when Google's day does, at midnight in California. What each user may ask starts again at midnight in India (IST).
+
 `AI_PER_MINUTE=4` is for the first two together, a little below the smaller one.
 
 Without a key, the pages have no AI buttons, and similar problems are those with the same tags. `AI_MOCK=true` gives made-up answers, to try out the pages.

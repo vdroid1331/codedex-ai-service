@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { type AIAllowance, type AIFeedback, type AIKind, type AskAI, type AIUsage, type FindAI, AI_KINDS, type InterviewChat, type InterviewReply, type Language, MAX_AI_CODE_LENGTH, MAX_INTERVIEW_MESSAGES } from 'codedex-shared/contracts';
+import { type AIAllowance, type AIFeedback, type AIKind, type AskAI, type AIUsage, type FindAI, AI_KINDS, type InterviewChat, type InterviewReply, type Language, MAX_AI_CODE_LENGTH, MAX_INTERVIEW_MESSAGES, TIME_ZONE } from 'codedex-shared/contracts';
 import { type AuthUser, BadRequestError, checkOpen, checkPermissions, ClosedError, ConflictError, ForbiddenError, hasPermission, NotFoundError, ServiceUnavailableError, type createSettingsReader, TooManyRequestsError } from 'codedex-shared/server';
 import mongoose from 'mongoose';
 
@@ -263,7 +263,7 @@ export class FeedbackService {
             isOn: models.length > 0 && (await readSettings()).ai,
             sentTo: [...new Set(models.map(({ provider }) => provider).filter(provider => provider !== NOBODY))],
             ...(!hasNoLimit(user) && { left: await leftForUser(user.id), limit: env.AI_USER_DAILY_LIMIT }),
-            resetsAt: nextDay(GOOGLE_ZONE).toISOString()
+            resetsAt: nextDay(TIME_ZONE).toISOString()
         };
     }
 
