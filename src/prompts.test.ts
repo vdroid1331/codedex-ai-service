@@ -59,6 +59,7 @@ test('days of Google end at midnight in California, also when the clocks change'
     assert.strictEqual(dayIn('America/Los_Angeles', new Date('2026-12-30T07:59:00Z')), '2026-12-29');
     assert.strictEqual(nextDay('America/Los_Angeles', new Date('2026-12-30T07:59:00Z')).toISOString(), '2026-12-30T08:00:00.000Z');
     assert.strictEqual(nextDay('America/Los_Angeles', new Date('2026-11-01T07:00:00Z')).toISOString(), '2026-11-02T08:00:00.000Z');
+    assert.strictEqual(nextDay('Asia/Kolkata', new Date('2026-12-29T18:29:00Z')).toISOString(), '2026-12-29T18:30:00.000Z');
     assert.strictEqual(nextDay('UTC', new Date('2026-12-29T12:00:00Z')).toISOString(), '2026-12-30T00:00:00.000Z');
 });
 

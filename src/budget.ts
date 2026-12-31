@@ -1,11 +1,13 @@
+import { TIME_ZONE } from 'codedex-shared/contracts';
+
 import env from './env';
 import redis from './redis';
 
 const TWO_DAYS = 2 * 24 * 60 * 60;
 const REST_SECONDS = 5 * 60;
 
-/** When the free limits start again: Google counts in Pacific time, OpenAI in UTC. */
-export type Zone = 'America/Los_Angeles' | 'UTC';
+/** When the free limits start again: Google counts in Pacific time, OpenAI in UTC. What a user may ask starts again at midnight in India. */
+export type Zone = 'America/Los_Angeles' | 'UTC' | typeof TIME_ZONE;
 export const GOOGLE_ZONE: Zone = 'America/Los_Angeles';
 
 /** Such as 2026-12-29 */
@@ -73,7 +75,7 @@ const userKey = (userId: string, day: string) => `ai:user:${userId}:${day}`;
 
 /** Returns the day it counts for, or null if the user has none left today. */
 export async function takeFromUser(userId: string) {
-    const day = dayIn(GOOGLE_ZONE);
+    const day = dayIn(TIME_ZONE);
     return await take(userKey(userId, day), 1, env.AI_USER_DAILY_LIMIT) ? day : null;
 }
 
@@ -81,6 +83,6 @@ export async function takeFromUser(userId: string) {
 export const giveBack = (userId: string, day: string) => redis.decr(userKey(userId, day));
 
 export async function leftForUser(userId: string) {
-    const used = Number(await redis.get(userKey(userId, dayIn(GOOGLE_ZONE))) ?? 0);
+    const used = Number(await redis.get(userKey(userId, dayIn(TIME_ZONE))) ?? 0);
     return Math.max(env.AI_USER_DAILY_LIMIT - used, 0);
 }
