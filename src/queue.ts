@@ -11,7 +11,7 @@ const TRIES = 4;
 
 const EMBEDDING_QUEUE = 'EmbeddingQueue';
 // Made-up vectors are quick, and tests wait for them
-const EMBED_EVERY_MS = env.AI_MOCK ? 3000 : 60 * 1000;
+const EMBED_EVERY_MS = env.AI_MOCK ? 300 : 60 * 1000;
 
 export function createQueue() {
     const queue = new Queue(AI_QUEUE, {
