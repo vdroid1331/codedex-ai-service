@@ -49,6 +49,7 @@ It talks with a user about one problem at a time, while their interview runs. It
 - **One interview costs one request of the day**, with up to 12 messages and the feedback. The first question is always the same and costs nothing. One message at a time: the next one has to wait for the answer.
 - **Quick models go first here**, because the clock is running. In all other cases, the best one does.
 - **Feedback** comes once, after the interview: 1 to 5 for understanding, finding a solution, writing code and explaining. It has nothing to do with the score of the interview, which comes from the tests.
+- **System design** has rules of its own. The model gets the notes of each step, the estimates, and which boxes and arrows the drawing has, as text. It asks about size, the interface, the data and what happens when something stops, and names no technique first. The feedback is about the design that was sent. There is no score besides it.
 
 What was said is kept for 180 days, with the code of that moment. The prompts are in `src/interviewPrompts.ts`.
 
@@ -86,7 +87,7 @@ Below `/api/v1`. All need an access token with `ai:use`, and show only the user'
 | Route | What it does |
 |---|---|
 | `GET /ai/allowance` | How many requests are left today, and which companies see the code |
-| `POST /ai/feedback` | Asks. Takes `kind`: `explain` or `review` with a `submissionId`, `hints` with `problemId`, `language` and `code`, `tests` with `problemId`, `interview` with `interviewId`, `problemId`, `language`, `code` and `text`, `rubric` with `interviewId`, `draft` with `topic` and `difficulty`, or `match` with `contestId` and `matchId` |
+| `POST /ai/feedback` | Asks. Takes `kind`: `explain` or `review` with a `submissionId`, `hints` with `problemId`, `language` and `code`, `tests` with `problemId`, `interview` with `interviewId`, `problemId`, `language`, `code` and `text` (about system design, without `language`, and with the design as text in `code`), `rubric` with `interviewId`, `draft` with `topic` and `difficulty`, or `match` with `contestId` and `matchId` |
 | `GET /ai/feedback` | The last answer for a `submissionId` or `matchId`, the feedback for an `interviewId`, the last hints for a `problemId`, the last tests with `kind=tests`, too, or the last draft with `kind=draft` |
 | `GET /ai/interviews/:id` | What was said in an interview, and how many messages are left |
 | `GET /ai/feedback/:id` | One, with its status |

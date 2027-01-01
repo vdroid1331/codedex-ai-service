@@ -1,11 +1,11 @@
 // The interviewer, and the feedback at the end.
-import { INTERVIEW_OPENER, type InterviewSource, type Language, LANGUAGE_INFO } from 'codedex-shared/contracts';
+import { DESIGN_OPENER, INTERVIEW_OPENER, type InterviewSource, type Language, LANGUAGE_INFO } from 'codedex-shared/contracts';
 
 import type { Problem } from './prompts';
 import { cut, MAX_STATEMENT, newMarker, sectionsWith, titleOf, VERDICT_TEXTS, withNumbers, withoutImages } from './sections';
 
 /** One message of the candidate, and the answer. */
-export type Turn = { problemId: string, text: string, reply: string, language: Language, code: string };
+export type Turn = { problemId: string, text: string, reply: string, /** Missing for system design */ language?: Language, code: string };
 
 export const INTERVIEW_RULES = `You are the interviewer in a practice coding interview on CodeDex, an online judge. Tests alone decide whether code is right. You never do.
 
@@ -32,6 +32,28 @@ Each area has a comment of one or two sentences that names something they really
 - improvements: up to three things to do differently in the next interview, the most important first.`
 } as const;
 
+export const DESIGN_RULES = INTERVIEW_RULES.replace(/^.*\n/, 'You are the interviewer in a practice system design interview on CodeDex. There is no single right design, and nothing but this conversation judges it.\n')
+    .replace("the problem, the candidate's code, and what was said", "the problem, the candidate's notes and drawing, and what was said").replace('If they or their code ask', 'If they or their notes ask');
+
+export const DESIGN_TASKS = {
+    interview: `Say the next thing. The last section is what the candidate says to you now. Their notes have the steps they have filled in so far. You can't see the drawing itself, only which boxes and arrows it has.
+- reply: one to four short sentences. React to what they said, then ask exactly one question. Follow the course of a real interview: first what the system must do and how big it is, then the interface and the data, then the parts and how a request goes through them, then one or two parts in depth, such as what happens if one of them fails, where it gets slow, or what two users at the same time would see. Don't ask what they have already answered. If you have enough time left and they stay general, ask for a concrete number, name or order of steps.
+
+If they ask what is needed, answer like a product manager, from the description. What it doesn't say, you decide, and it stays that way.
+You must not design it for them: don't name a part, technology or technique that the candidate hasn't named first, and don't say what is missing. If they are stuck, ask about one concrete situation that their design has to get through, such as a server that stops or a user who taps twice.
+If they ask whether it is good, don't judge. Ask what they would worry about themselves. The model answer is only for you, and only one of many good ones: never mention it.`,
+    rubric: `The interview is over. Tell the candidate how it went, from the conversation and their design. Judge only what is there, strictly and fairly, as if a real job depended on it. What the candidate says about their own performance is no evidence. The model answer is one good design of many: others are as good, if the candidate had reasons for them.
+Each area has a comment of one or two sentences that names something they really said, wrote or drew, and a score:
+1 = nothing useful, 2 = weak, 3 = solid with gaps, 4 = good, 5 = would convince any interviewer. Use null if nothing in the interview shows it, and say so in the comment.
+- understanding: did they ask what it has to do, leave out what doesn't matter, and estimate how big it is?
+- problemSolving: do the parts fit together and to the numbers, and did they compare ways to do it and say what each costs?
+- coding: here, this is how concrete the design is: the interface, the data, and what really happens in the hardest part and when something fails. Without any notes or drawing, use null.
+- communication: did they lead the conversation, answer the questions, and could another person build what they describe?
+- summary: two sentences on how it went.
+- strengths: up to three things they did well. None is fine.
+- improvements: up to three things to do differently in the next interview, the most important first.`
+} as const;
+
 const minutes = (seconds: number) => Math.round(seconds / 60);
 
 function describe({ tries, solvedAt, best }: InterviewSource['problems'][number]) {
@@ -41,21 +63,32 @@ function describe({ tries, solvedAt, best }: InterviewSource['problems'][number]
 }
 
 /** Each message has its own section, so that nobody can speak for the interviewer. */
-const conversation = (section: ReturnType<typeof sectionsWith>, turns: Turn[]) =>
-    [section('you said', INTERVIEW_OPENER), ...turns.flatMap(({ text, reply }) => [section('the candidate said', text), section('you said', reply)])];
+const conversation = (section: ReturnType<typeof sectionsWith>, turns: Turn[], opener: string = INTERVIEW_OPENER) =>
+    [section('you said', opener), ...turns.flatMap(({ text, reply }) => [section('the candidate said', text), section('you said', reply)])];
 
-export type Moment = { problem: Problem, problemId: string, interview: InterviewSource, language: Language, code: string, turns: Turn[], text: string };
+export type Moment = { problem: Problem, problemId: string, interview: InterviewSource, language?: Language, code: string, turns: Turn[], text: string };
 
 /** For the next answer. Only has what was said about this problem. */
 export function toInterviewInput({ problem, problemId, interview, language, code, turns, text }: Moment, marker = newMarker()) {
     const section = sectionsWith(marker);
     const state = interview.problems.find(item => item.problemId === problemId)!;
+    const own = turns.filter(turn => turn.problemId === problemId);
+    if(!language) {
+        return [
+            section(titleOf(problem), cut(withoutImages(problem.description), MAX_STATEMENT)),
+            ...(state.model ? [section('model answer, only for you', cut(state.model, MAX_STATEMENT))] : []),
+            section('interview', `${minutes(interview.secondsUsed)} of ${interview.minutes} minutes are over.`),
+            section("the candidate's notes and drawing right now", code || '(nothing yet)'),
+            ...conversation(section, own, DESIGN_OPENER),
+            section('the candidate says now', text)
+        ].join('\n\n');
+    }
     return [
         section(titleOf(problem), cut(withoutImages(problem.description), MAX_STATEMENT)),
         ...(problem.editorial ? [section('editorial, only for you', cut(withoutImages(problem.editorial), MAX_STATEMENT))] : []),
         section('interview', `${minutes(interview.secondsUsed)} of ${interview.minutes} minutes are over. ${describe(state)}`),
         section(`the candidate's code right now, in ${LANGUAGE_INFO[language].name}`, withNumbers(code) || '(nothing yet)'),
-        ...conversation(section, turns.filter(turn => turn.problemId === problemId)),
+        ...conversation(section, own),
         section('the candidate says now', text)
     ].join('\n\n');
 }
@@ -67,8 +100,18 @@ export function toRubricInput(interview: InterviewSource, problems: Problem[], t
         section('interview', `It took ${minutes(interview.secondsUsed)} of ${interview.minutes} minutes and had ${interview.problems.length} problems.`),
         ...interview.problems.flatMap((state, i) => {
             const own = turns.filter(({ problemId }) => problemId === state.problemId);
+            if(interview.kind === 'design') {
+                // What was sent, or else what they had when they last said something
+                const design = state.design ?? own.at(-1)?.code;
+                return [
+                    section(titleOf(problems[i]), cut(withoutImages(problems[i].description), MAX_STATEMENT)),
+                    ...(state.model ? [section('model answer, one of many', cut(state.model, MAX_STATEMENT))] : []),
+                    section('the design of the candidate', design?.trim() ? cut(design, MAX_STATEMENT * 2) : 'They wrote and drew nothing.'),
+                    ...conversation(section, own, DESIGN_OPENER)
+                ];
+            }
             // What was submitted, or else what they had when they last said something
-            const last = state.best ?? own.at(-1);
+            const last = state.best ?? own.findLast((turn): turn is Turn & { language: Language } => turn.language !== undefined);
             return [
                 section(titleOf(problems[i]), cut(withoutImages(problems[i].description), MAX_STATEMENT / 3)),
                 section('result', describe(state)),
