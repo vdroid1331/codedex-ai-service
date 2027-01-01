@@ -97,7 +97,7 @@ test('AI feedback', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_POR
         await Feedbacks.syncIndexes();
         await redis.flushdb();
         [requests, answers, jobs, waiting, helpError, looked] = [[], [google(EXPLANATION)], [], [], undefined, []];
-        interview = { minutes: 45, isRunning: true, secondsUsed: 600, waiting: 0, problems: [{ problemId: PROBLEM, tries: 0 }] };
+        interview = { kind: 'coding', minutes: 45, isRunning: true, secondsUsed: 600, waiting: 0, problems: [{ problemId: PROBLEM, tries: 0 }] };
         source = { title: 'Sum', difficulty: 'easy', description: 'Add.', authorId: 'sam', solution: { language: 'PYTHON', code: 'SOLUTION' }, testCases: [{ input: '1', output: '2' }] };
         const base = { problemId: PROBLEM, language: 'PYTHON', code: 'best = 0', passed: 1, total: 5 };
         submissions = { [FAILED]: { ...base, id: FAILED, status: 'WA', message: 'Failed on hidden test 2' }, [ACCEPTED]: { ...base, id: ACCEPTED, status: 'AC' } };
@@ -305,6 +305,28 @@ test('AI feedback', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_POR
         const again = (await ask()).data;
         assert.deepStrictEqual([again.status, jobs.length], ['DONE', 0]);
         assert.strictEqual((await call('ann', 'GET', `/ai/feedback?interviewId=${INTERVIEW}`)).data.id, again.id);
+    });
+
+    await t.test('an interview about system design has notes instead of code', async () => {
+        const design = (rest: object) => call('ann', 'POST', '/ai/feedback', { kind: 'interview', interviewId: INTERVIEW, problemId: PROBLEM, code: 'Drawing:\nApp -> Cache', text: 'I add a cache.', ...rest });
+        assert.match((await design({})).message, /Choose a language/);
+        interview = { ...interview, kind: 'design', problems: [{ problemId: PROBLEM, tries: 0, model: 'MODEL ANSWER' }] };
+        assert.match((await design({ language: 'C' })).message, /has no code/);
+        answers = [google({ reply: 'What if it stops?' })];
+        assert.strictEqual((await design({})).status, 201);
+        await work();
+        const said = requests.at(-1)!.body;
+        assert.match(JSON.stringify(said), /system design interview/);
+        assert.match(said.input, /MODEL ANSWER[^]*App -> Cache[^]*you design a system[^]*says now [^]*I add a cache\./);
+
+        interview = { ...interview, isRunning: false, problems: [{ ...interview.problems[0], tries: 1, design: 'THE ANSWER THAT WAS SENT' }] };
+        const area = { score: 3, comment: 'Solid.' };
+        answers = [google({ summary: 'Good.', understanding: area, problemSolving: area, coding: area, communication: area, strengths: [], improvements: [] })];
+        assert.strictEqual((await call('ann', 'POST', '/ai/feedback', { kind: 'rubric', interviewId: INTERVIEW })).status, 201);
+        await work();
+        const { input } = requests.at(-1)!.body;
+        assert.match(input, /THE ANSWER THAT WAS SENT[^]*I add a cache\.[^]*What if it stops\?/);
+        assert.ok(!input.includes('App -> Cache'), 'the one that was sent is newer');
     });
 
     await t.test('can be turned off, and is off without a provider', async () => {

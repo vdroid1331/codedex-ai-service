@@ -37,7 +37,7 @@ const hasNoLimit = (user: AuthUser) => hasPermission(user, 'queue:manage');
 
 /** What a question is about, and the text for the model. */
 type Subject = {
-    problemId?: string, submissionId?: string, matchId?: string, interviewId?: string, text?: string, language?: Language, code?: string,
+    problemId?: string, submissionId?: string, matchId?: string, interviewId?: string, text?: string, language?: Language, code?: string, isDesign?: boolean,
     lines: number, input(marker?: string): string
 };
 
@@ -132,7 +132,7 @@ export class FeedbackService {
     /** What was said in an interview and answered, oldest first. */
     async #getTurns(userId: string, interviewId: string): Promise<Turn[]> {
         const messages = await Feedbacks.find({ userId, interviewId, kind: 'interview', status: 'DONE' }).sort({ createdAt: 1 }).lean();
-        return messages.map(({ problemId, text, content, language, code }) => ({ problemId: problemId!, text: text!, reply: (content as InterviewReply).reply, language: language!, code: code ?? '' }));
+        return messages.map(({ problemId, text, content, language, code }) => ({ problemId: problemId!, text: text!, reply: (content as InterviewReply).reply, language: language ?? undefined, code: code ?? '' }));
     }
 
     /** Reads what the question is about, and checks whether this user may ask it. */
@@ -165,9 +165,11 @@ export class FeedbackService {
                 const [interview, turns] = await Promise.all([services.fetchInterview(user.id, interviewId, problemId), this.#getTurns(user.id, interviewId)]);
                 if(!interview.isRunning) throw new ConflictError('This interview is over');
                 if(turns.length >= MAX_INTERVIEW_MESSAGES) throw new ConflictError(`You have sent all ${MAX_INTERVIEW_MESSAGES} messages of this interview`);
+                const isDesign = interview.kind === 'design';
+                if(isDesign !== (language === undefined)) throw new BadRequestError(isDesign ? 'This interview has no code' : 'Choose a language first');
                 const problem = await services.fetchProblem(problemId);
                 const code = normalize(question.code);
-                return { interviewId, problemId, text, language, code, lines: 0, input: marker => toInterviewInput({ problem, problemId, interview, language, code, turns, text }, marker) };
+                return { interviewId, problemId, text, language, code, isDesign, lines: 0, input: marker => toInterviewInput({ problem, problemId, interview, language, code, turns, text }, marker) };
             }
             case 'rubric': {
                 const { interviewId } = question;
@@ -176,7 +178,7 @@ export class FeedbackService {
                 if(interview.waiting > 0) throw new ConflictError('Your last submission is still being judged');
                 if(turns.length === 0) throw new ConflictError('There is only feedback on interviews in which you talked to the interviewer');
                 const problems = await Promise.all(interview.problems.map(({ problemId }) => services.fetchProblem(problemId)));
-                return { interviewId, lines: 0, input: marker => toRubricInput(interview, problems, turns, marker) };
+                return { interviewId, isDesign: interview.kind === 'design', lines: 0, input: marker => toRubricInput(interview, problems, turns, marker) };
             }
             default: return this.#prepareForUser(user, question);
         }
@@ -204,7 +206,7 @@ export class FeedbackService {
         const feedback = await Feedbacks.findById(feedbackId).lean();
         if(feedback?.status !== 'PENDING') return; // the job ran twice, or took too long
         try {
-            const { content, model } = await askModels(this.dependencies.models, toPrompt(feedback.kind, feedback.input ?? ''), feedback.lines);
+            const { content, model } = await askModels(this.dependencies.models, toPrompt(feedback.kind, feedback.input ?? '', feedback.isDesign), feedback.lines);
             await this.#finish(feedback, { status: 'DONE', content, writtenBy: model });
         } catch(error) {
             const canTryAgain = !(error instanceof NoAnswerError) || error.isBusy;

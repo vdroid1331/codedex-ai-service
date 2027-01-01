@@ -14,13 +14,15 @@ const feedbackSchema = new Schema({
     matchId: String,
     /** For what is said in an interview, and the feedback on it */
     interviewId: String,
-    /** What the user said to the interviewer, and their code at that time */
+    /** What the user said to the interviewer, and their code at that time. About system design, there is no language, and the code is their design as text */
     text: String,
     language: { type: String, enum: LANGUAGES },
     code: String,
     /** The same for the same question, so that its answer can be used again */
     key: { type: String, required: true },
     status: { type: String, enum: ['PENDING', 'DONE', 'FAILED'], default: 'PENDING' },
+    /** An interview about system design has other instructions */
+    isDesign: { type: Boolean, default: false },
     /** What the model gets to read. Removed once it has answered */
     input: String,
     /** To check the line numbers in the answer */

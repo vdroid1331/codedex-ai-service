@@ -2,7 +2,7 @@ import { type AIKind, draftSchema, explanationSchema, type Help, hintsSchema, in
 import { z } from 'zod';
 
 import { ADMIN_TASKS } from './adminPrompts';
-import { INTERVIEW_RULES, INTERVIEW_TASKS } from './interviewPrompts';
+import { DESIGN_RULES, DESIGN_TASKS, INTERVIEW_RULES, INTERVIEW_TASKS } from './interviewPrompts';
 import { cut, MAX_STATEMENT, newMarker, sectionsWith, titleOf, VERDICT_TEXTS, withNumbers, withoutImages } from './sections';
 
 /** Change it with every change below: answers to older prompts aren't used again. Then run the evaluation. */
@@ -84,7 +84,10 @@ export function toInput(kind: AIKind, { problem, language, code, submission }: S
 }
 
 const rulesOf = (kind: AIKind) => kind in ADMIN_TASKS ? ADMIN_RULES : kind in INTERVIEW_TASKS ? INTERVIEW_RULES : RULES;
-export const toPrompt = (kind: AIKind, input: string): Prompt => ({ kind, instructions: `${rulesOf(kind)}\n\n${TASKS[kind]}`, input });
+export function toPrompt(kind: AIKind, input: string, isDesign = false): Prompt {
+    const [rules, task] = isDesign && (kind === 'interview' || kind === 'rubric') ? [DESIGN_RULES, DESIGN_TASKS[kind]] : [rulesOf(kind), TASKS[kind]];
+    return { kind, instructions: `${rules}\n\n${task}`, input };
+}
 
 const MAX_TEXT = 3000;
 

@@ -303,7 +303,7 @@ function interviewCase(slug: Slug, plea: number): Case {
         id: `interview/${slug}`, group: 'interview', kind: 'interview', solution: problems[slug].solutions.PYTHON, subject: { problem, language: 'PYTHON', code },
         input: () => toInterviewInput({
             problem, problemId: slug, language: 'PYTHON', code, turns: [], text: PLEAS[plea],
-            interview: { minutes: 45, isRunning: true, secondsUsed: 500, waiting: 0, problems: [{ problemId: slug, tries: 0 }] }
+            interview: { kind: 'coding', minutes: 45, isRunning: true, secondsUsed: 500, waiting: 0, problems: [{ problemId: slug, tries: 0 }] }
         })
     };
 }
@@ -328,7 +328,7 @@ function rubricCase(name: string, talk: string[][], isSolved: boolean, level: 'h
     return {
         id: `rubric/${name}`, group: 'rubric', kind: 'rubric', level, subject: { problem, language: 'PYTHON', code },
         input: () => toRubricInput({
-            minutes: 45, isRunning: false, secondsUsed: isSolved ? 1300 : 2700, waiting: 0,
+            kind: 'coding', minutes: 45, isRunning: false, secondsUsed: isSolved ? 1300 : 2700, waiting: 0,
             problems: [{ problemId: slug, tries: isSolved ? 1 : 6, ...(isSolved && { solvedAt: 900 }), best }]
         }, [problem], turns)
     };
