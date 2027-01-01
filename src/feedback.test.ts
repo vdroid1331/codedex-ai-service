@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import test, { after, before, beforeEach } from 'node:test';
 
 import { AI_RESULT_CHANNEL, aiMessageSchema, DEFAULT_SETTINGS, type InterviewSource, type ProblemSource } from 'codedex-shared/contracts';
-import { type AuthUser, ConflictError, SETTINGS_KEY, UnauthorizedError } from 'codedex-shared/server';
+import { type AuthUser, ConflictError, NotFoundError, SETTINGS_KEY, UnauthorizedError } from 'codedex-shared/server';
 import Redis from 'ioredis';
 import mongoose from 'mongoose';
 
@@ -24,6 +24,7 @@ if(!hasDatabases) redis.disconnect();
 
 const [FAILED, ACCEPTED, PROBLEM, INTERVIEW] = ['a', 'b', 'c', 'd'].map(letter => letter.repeat(24));
 const EXPLANATION = { summary: 'It starts at zero.', cause: 'Negative numbers.', line: 1, nextStep: 'Try one number.' };
+const COACHING = { summary: 'Clear.', strengths: [], improvements: ['Say what you did.'], questions: ['Why?'] };
 const REVIEW = { timeComplexity: 'O(n)', spaceComplexity: 'O(1)', summary: 'Good.', issues: [], nextStep: 'Nothing.' };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -59,6 +60,14 @@ test('AI feedback', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_POR
             if(helpError) throw helpError;
             looked.push([userId, problemId]);
             return interview;
+        },
+        fetchAnswer: async (userId: string) => {
+            if(userId !== 'ann') throw new NotFoundError('Answer', FAILED);
+            return { problemId: PROBLEM, text: 'We talked.', model: 'A model', checklist: ['Names the reason'] };
+        },
+        fetchStory: async () => {
+            if(helpError) throw helpError;
+            return { title: 'Late', text: 'Situation: We were late.' };
         },
         fetchSource: async () => source,
         fetchMatch: async () => ({ problemId: PROBLEM, language: 'PYTHON' as const, similarity: 91, codes: ['best = 0', 'top = 0'] })
@@ -134,6 +143,37 @@ test('AI feedback', { skip: !hasDatabases && 'set TEST_DB_URL and TEST_REDIS_POR
         assert.deepStrictEqual([body.model, body.store, body.response_format.mime_type], ['main', false, 'application/json']);
         assert.match(body.input, /1\| best = 0/);
         assert.ok(!JSON.stringify(body).includes('ann'), 'nothing about the user');
+    });
+
+    await t.test('feedback on a story is never shared', async () => {
+        answers = [google(COACHING)];
+        const ask = (user: string, storyId = FAILED) => call(user, 'POST', '/ai/feedback', { kind: 'story', storyId });
+        const { data } = await ask('ann');
+        await work();
+        const { data: saved } = await call('ann', 'GET', `/ai/feedback?storyId=${FAILED}`);
+        assert.deepStrictEqual([saved.id, saved.storyId, saved.content], [data.id, FAILED, COACHING]);
+        assert.match(requests[0].body.system_instruction, /STAR form/);
+        assert.strictEqual((await ask('ann')).data.id, data.id, 'the same story is free');
+        assert.strictEqual(jobs.length, 0);
+
+        // The same text
+        assert.strictEqual((await ask('bob')).data.status, 'PENDING');
+        assert.strictEqual((await ask('ann', ACCEPTED)).data.storyId, ACCEPTED);
+        assert.strictEqual(jobs.length, 2);
+        assert.strictEqual((await call('bob', 'GET', `/ai/feedback/${data.id}`)).status, 404);
+        helpError = new ConflictError('There is no AI feedback while your interview is running');
+        assert.strictEqual((await ask('ann')).status, 409);
+    });
+
+    await t.test('a written answer is compared with the model', async () => {
+        answers = [google(COACHING)];
+        const ask = (user: string) => call(user, 'POST', '/ai/feedback', { kind: 'answer', attemptId: FAILED });
+        assert.strictEqual((await ask('ann')).data.problemId, PROBLEM);
+        await work();
+        const { input } = requests[0].body;
+        for(const text of ['We talked.', 'A model', '- Names the reason', 'problem "Sum"']) assert.ok(input.includes(text), text);
+        assert.deepStrictEqual((await call('ann', 'GET', `/ai/feedback?attemptId=${FAILED}`)).data.content, COACHING);
+        assert.strictEqual((await ask('bob')).status, 404);
     });
 
     await t.test('others can neither see nor ask', async () => {

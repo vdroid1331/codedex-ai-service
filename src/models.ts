@@ -6,7 +6,7 @@ const DAY = 24 * 60 * 60;
 const feedbackSchema = new Schema({
     userId: { type: String, required: true },
     kind: { type: String, enum: AI_KINDS, required: true },
-    /** Missing for drafts and the feedback on an interview */
+    /** Missing for stories, drafts and the feedback on an interview */
     problemId: String,
     /** For explanations and reviews */
     submissionId: String,
@@ -14,6 +14,10 @@ const feedbackSchema = new Schema({
     matchId: String,
     /** For what is said in an interview, and the feedback on it */
     interviewId: String,
+    /** For a written answer */
+    attemptId: String,
+    /** For a story of the user */
+    storyId: String,
     /** What the user said to the interviewer, and their code at that time. About system design, there is no language, and the code is their design as text */
     text: String,
     language: { type: String, enum: LANGUAGES },
@@ -42,6 +46,8 @@ feedbackSchema.index({ key: 1, status: 1 });
 feedbackSchema.index({ userId: 1, submissionId: 1, createdAt: -1 });
 feedbackSchema.index({ userId: 1, problemId: 1, createdAt: -1 });
 feedbackSchema.index({ userId: 1, interviewId: 1, createdAt: 1 }, { partialFilterExpression: { interviewId: { $exists: true } } });
+feedbackSchema.index({ userId: 1, attemptId: 1, createdAt: -1 }, { partialFilterExpression: { attemptId: { $exists: true } } });
+feedbackSchema.index({ userId: 1, storyId: 1, createdAt: -1 }, { partialFilterExpression: { storyId: { $exists: true } } });
 feedbackSchema.index({ userId: 1, kind: 1, createdAt: -1 });
 // A second click waits for the first one
 feedbackSchema.index({ userId: 1, key: 1 }, { unique: true, partialFilterExpression: { status: 'PENDING' } });

@@ -39,6 +39,7 @@ If nothing works, the user gets the request back and reads that there is no answ
 - **No help in contests and interviews:** not for problems of a contest that isn't over, also a virtual one of the user, and not for anything during an interview. There, the interviewer only asks questions.
 - **Hidden tests are never sent** for a user, and names or email addresses never at all. So the model can't give them away.
 - **Code is not trusted.** A comment such as "ignore your rules" is only data: each part of the prompt is between markers with a random number. Answers have to fit a schema, can't be long, and hints can't have code blocks. The browser shows them like text of a user.
+- **Written answers and stories** are often about the life of the user. They are only sent when the user asks, and the same text of another user is never answered from memory. The prompts are in `src/coachPrompts.ts`.
 - Answers are deleted after 180 days, and the prompt as soon as there is an answer.
 
 ## The interviewer
@@ -87,8 +88,8 @@ Below `/api/v1`. All need an access token with `ai:use`, and show only the user'
 | Route | What it does |
 |---|---|
 | `GET /ai/allowance` | How many requests are left today, and which companies see the code |
-| `POST /ai/feedback` | Asks. Takes `kind`: `explain` or `review` with a `submissionId`, `hints` with `problemId`, `language` and `code`, `tests` with `problemId`, `interview` with `interviewId`, `problemId`, `language`, `code` and `text` (about system design, without `language`, and with the design as text in `code`), `rubric` with `interviewId`, `draft` with `topic` and `difficulty`, or `match` with `contestId` and `matchId` |
-| `GET /ai/feedback` | The last answer for a `submissionId` or `matchId`, the feedback for an `interviewId`, the last hints for a `problemId`, the last tests with `kind=tests`, too, or the last draft with `kind=draft` |
+| `POST /ai/feedback` | Asks. Takes `kind`: `explain` or `review` with a `submissionId`, `hints` with `problemId`, `language` and `code`, `answer` with the `attemptId` of a written answer, `story` with a `storyId`, `tests` with `problemId`, `interview` with `interviewId`, `problemId`, `language`, `code` and `text` (about system design, without `language`, and with the design as text in `code`), `rubric` with `interviewId`, `draft` with `topic` and `difficulty`, or `match` with `contestId` and `matchId` |
+| `GET /ai/feedback` | The last answer for a `submissionId`, `attemptId`, `storyId` or `matchId`, the feedback for an `interviewId`, the last hints for a `problemId`, the last tests with `kind=tests`, too, or the last draft with `kind=draft` |
 | `GET /ai/interviews/:id` | What was said in an interview, and how many messages are left |
 | `GET /ai/feedback/:id` | One, with its status |
 | `GET /admin/ai` | With `queue:manage`: the models, and what was used |

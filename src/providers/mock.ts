@@ -6,6 +6,10 @@ import { Budget, GOOGLE_ZONE } from '../budget';
 import type { Embedder, Model } from './provider';
 
 const NOTE = 'This is a test answer. No AI model has read your code.';
+const COACHING = {
+    summary: 'This is a test answer. No AI model has read your text.', strengths: ['Here, it would name something that works.'], improvements: ['Here, it would name what to change first.'],
+    questions: ['What would an interviewer ask you now?']
+};
 const ANSWERS: Record<Exclude<AIKind, 'tests'>, object> = {
     explain: { summary: NOTE, cause: 'An explanation would name the mistake here, such as `best = 0` for a list with only negative numbers.', line: 1, nextStep: 'Try the smallest input you can think of.' },
     hints: { nudge: `${NOTE} What do you know after the first number?`, approach: 'Here, a hint would name a technique.', keyStep: 'Here, a hint would name the hardest idea.' },
@@ -13,6 +17,8 @@ const ANSWERS: Record<Exclude<AIKind, 'tests'>, object> = {
         timeComplexity: 'O(n)', spaceComplexity: 'O(1)', summary: NOTE,
         issues: [{ line: 1, severity: 'info', message: 'A review would say something about this line.' }], nextStep: 'Fill in a real key to get a real review.'
     },
+    answer: COACHING,
+    story: COACHING,
     interview: { reply: `${NOTE} An interviewer would ask something now, such as what your code does for a single number.` },
     rubric: {
         summary: NOTE,

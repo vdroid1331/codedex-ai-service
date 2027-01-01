@@ -1,5 +1,5 @@
 // What this service needs from the others.
-import { type Help, helpSchema, type InterviewSource, interviewSourceSchema, type MatchSource, matchSourceSchema, type ProblemSource, problemSourceSchema, REQUEST_ID_HEADER, type SaveEmbeddings, type TextsToEmbed, textsToEmbedSchema } from 'codedex-shared/contracts';
+import { type AnswerSource, answerSourceSchema, type Help, helpSchema, type InterviewSource, interviewSourceSchema, type MatchSource, matchSourceSchema, type ProblemSource, problemSourceSchema, REQUEST_ID_HEADER, type SaveEmbeddings, type StorySource, storySourceSchema, type TextsToEmbed, textsToEmbedSchema } from 'codedex-shared/contracts';
 import { ConflictError, currentRequestId, NotFoundError, type ServiceName, ServiceUnavailableError, serviceTokenHeader } from 'codedex-shared/server';
 import { z } from 'zod';
 
@@ -39,6 +39,9 @@ export type Services = {
     fetchHelp(userId: string, about: { submissionId: string } | { problemId: string }): Promise<Help>;
     /** How an interview of this user goes. Throws if one of its problems, or this one, may not be talked about. */
     fetchInterview(userId: string, interviewId: string, problemId?: string): Promise<InterviewSource>;
+    /** What this user wrote. Throws if they may not get help with it right now. */
+    fetchAnswer(userId: string, attemptId: string): Promise<AnswerSource>;
+    fetchStory(userId: string, storyId: string): Promise<StorySource>;
     /** What everyone can read about it. The problem service never sends hidden tests here. */
     fetchProblem(problemId: string): Promise<Problem>;
     /** The newest version, with a reference solution. It may be a secret, so check who asks. */
@@ -63,6 +66,14 @@ export const services: Services & TextServices = {
     async fetchInterview(userId, interviewId, problemId) {
         const url = `${env.SUBMISSION_SERVICE_URL}/internal/users/${encodeURIComponent(userId)}/interviews/${encodeURIComponent(interviewId)}`;
         return interviewSourceSchema.parse(await get('submission', problemId ? `${url}?${new URLSearchParams({ problemId })}` : url, 'Interview', interviewId));
+    },
+    async fetchAnswer(userId, attemptId) {
+        const url = `${env.SUBMISSION_SERVICE_URL}/internal/users/${encodeURIComponent(userId)}/attempts/${encodeURIComponent(attemptId)}`;
+        return answerSourceSchema.parse(await get('submission', url, 'Answer', attemptId));
+    },
+    async fetchStory(userId, storyId) {
+        const url = `${env.SUBMISSION_SERVICE_URL}/internal/users/${encodeURIComponent(userId)}/stories/${encodeURIComponent(storyId)}`;
+        return storySourceSchema.parse(await get('submission', url, 'Story', storyId));
     },
     async fetchProblem(problemId) {
         const url = `${env.PROBLEM_SERVICE_URL}/internal/problems/${encodeURIComponent(problemId)}/public`;
