@@ -21,7 +21,7 @@
     "@fastify/cors": "^11.4.3",
     "@google/genai": "^3.12.0",
     "bullmq": "^6.9.7",
-    "codedex-shared": "https://github.com/vdroid1331/codedex-shared/releases/download/v1.24.0/codedex-shared-1.24.0.tgz",
+    "codedex-shared": "https://github.com/vdroid1331/codedex-shared/releases/download/v1.25.0/codedex-shared-1.25.0.tgz",
     "dotenv": "^18.0.10",
     "fastify": "^5.12.10",
     "fastify-plugin": "^6.0.1",
