@@ -7,6 +7,7 @@ import mongoose from 'mongoose';
 import { toDraftInput, toMatchInput, toTestsInput } from './adminPrompts';
 import { askModels, NoAnswerError, TOMORROW } from './askModels';
 import { giveBack, GOOGLE_ZONE, leftForUser, nextDay, takeFromUser } from './budget';
+import { toAnswerInput, toStoryInput } from './coachPrompts';
 import env from './env';
 import { toInterviewInput, toRubricInput, type Turn } from './interviewPrompts';
 import logger from './logger';
@@ -37,7 +38,7 @@ const hasNoLimit = (user: AuthUser) => hasPermission(user, 'queue:manage');
 
 /** What a question is about, and the text for the model. */
 type Subject = {
-    problemId?: string, submissionId?: string, matchId?: string, interviewId?: string, text?: string, language?: Language, code?: string, isDesign?: boolean,
+    problemId?: string, submissionId?: string, matchId?: string, interviewId?: string, attemptId?: string, storyId?: string, text?: string, language?: Language, code?: string, isDesign?: boolean,
     lines: number, input(marker?: string): string
 };
 
@@ -48,10 +49,10 @@ function checkLength(...codes: string[]) {
 }
 
 export function toPublic(feedback: FeedbackDocument): AIFeedback {
-    const { _id, kind, status, submissionId, matchId, interviewId, text, problemId, createdAt, content, message, writtenBy } = feedback as FeedbackDocument & { createdAt: Date };
+    const { _id, kind, status, submissionId, matchId, interviewId, attemptId, storyId, text, problemId, createdAt, content, message, writtenBy } = feedback as FeedbackDocument & { createdAt: Date };
     return {
         id: String(_id), kind, status, createdAt: createdAt.toISOString(),
-        ...(problemId && { problemId }), ...(submissionId && { submissionId }), ...(matchId && { matchId }), ...(interviewId && { interviewId }), ...(text && { text }),
+        ...(problemId && { problemId }), ...(submissionId && { submissionId }), ...(matchId && { matchId }), ...(interviewId && { interviewId }), ...(attemptId && { attemptId }), ...(storyId && { storyId }), ...(text && { text }),
         ...(content && { content }), ...(message && { message }), ...(writtenBy && { model: writtenBy })
     } as AIFeedback;
 }
@@ -70,6 +71,8 @@ export class FeedbackService {
         // With the same marker every time, one that can't be in the texts
         // An interview has one question at a time, whatever it is
         const parts = about.interviewId ? [kind, about.interviewId] : [PROMPT_VERSION, models[0].name, kind, input('\0')];
+        // These are about the life of the user, so nobody else ever gets the same answer
+        if(about.attemptId || about.storyId) parts.push(user.id, about.attemptId ?? about.storyId!);
         const key = createHash('sha256').update(JSON.stringify(parts)).digest('hex');
         const base = { userId: user.id, kind, ...about, key, promptVersion: PROMPT_VERSION };
 
@@ -179,6 +182,17 @@ export class FeedbackService {
                 if(turns.length === 0) throw new ConflictError('There is only feedback on interviews in which you talked to the interviewer');
                 const problems = await Promise.all(interview.problems.map(({ problemId }) => services.fetchProblem(problemId)));
                 return { interviewId, isDesign: interview.kind === 'design', lines: 0, input: marker => toRubricInput(interview, problems, turns, marker) };
+            }
+            case 'answer': {
+                const { attemptId } = question;
+                const answer = await services.fetchAnswer(user.id, attemptId);
+                const problem = await services.fetchProblem(answer.problemId);
+                return { attemptId, problemId: answer.problemId, lines: 0, input: marker => toAnswerInput(problem, answer, marker) };
+            }
+            case 'story': {
+                const { storyId } = question;
+                const story = await services.fetchStory(user.id, storyId);
+                return { storyId, lines: 0, input: marker => toStoryInput(story, marker) };
             }
             default: return this.#prepareForUser(user, question);
         }

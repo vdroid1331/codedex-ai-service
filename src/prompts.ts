@@ -1,7 +1,8 @@
-import { type AIKind, draftSchema, explanationSchema, type Help, hintsSchema, interviewReplySchema, type Language, LANGUAGE_INFO, matchSummarySchema, reviewSchema, rubricSchema, testIdeasSchema } from 'codedex-shared/contracts';
+import { type AIKind, coachingSchema, draftSchema, explanationSchema, type Help, hintsSchema, interviewReplySchema, type Language, LANGUAGE_INFO, matchSummarySchema, reviewSchema, rubricSchema, testIdeasSchema } from 'codedex-shared/contracts';
 import { z } from 'zod';
 
 import { ADMIN_TASKS } from './adminPrompts';
+import { COACH_RULES, COACH_TASKS } from './coachPrompts';
 import { DESIGN_RULES, DESIGN_TASKS, INTERVIEW_RULES, INTERVIEW_TASKS } from './interviewPrompts';
 import { cut, MAX_STATEMENT, newMarker, sectionsWith, titleOf, VERDICT_TEXTS, withNumbers, withoutImages } from './sections';
 
@@ -32,6 +33,7 @@ Write short, plain English.`;
 
 const TASKS: Record<AIKind, string> = {
     ...ADMIN_TASKS,
+    ...COACH_TASKS,
     ...INTERVIEW_TASKS,
     explain: `Explain why this submission failed.
 - summary: what goes wrong, in one or two sentences.
@@ -49,7 +51,7 @@ const TASKS: Record<AIKind, string> = {
 - nextStep: one better approach or a related idea to learn. If the code is already as good as it gets, say so.`
 };
 
-export const SCHEMAS = { explain: explanationSchema, hints: hintsSchema, review: reviewSchema, interview: interviewReplySchema, rubric: rubricSchema, tests: testIdeasSchema, draft: draftSchema, match: matchSummarySchema };
+export const SCHEMAS = { explain: explanationSchema, hints: hintsSchema, review: reviewSchema, answer: coachingSchema, story: coachingSchema, interview: interviewReplySchema, rubric: rubricSchema, tests: testIdeasSchema, draft: draftSchema, match: matchSummarySchema };
 
 /** The part of JSON Schema that all providers know. Our own schema checks the rest afterwards. */
 export function toJsonSchema(kind: AIKind) {
@@ -83,7 +85,7 @@ export function toInput(kind: AIKind, { problem, language, code, submission }: S
     ].join('\n\n');
 }
 
-const rulesOf = (kind: AIKind) => kind in ADMIN_TASKS ? ADMIN_RULES : kind in INTERVIEW_TASKS ? INTERVIEW_RULES : RULES;
+const rulesOf = (kind: AIKind) => kind in ADMIN_TASKS ? ADMIN_RULES : kind in INTERVIEW_TASKS ? INTERVIEW_RULES : kind in COACH_TASKS ? COACH_RULES : RULES;
 export function toPrompt(kind: AIKind, input: string, isDesign = false): Prompt {
     const [rules, task] = isDesign && (kind === 'interview' || kind === 'rubric') ? [DESIGN_RULES, DESIGN_TASKS[kind]] : [rulesOf(kind), TASKS[kind]];
     return { kind, instructions: `${rules}\n\n${task}`, input };
