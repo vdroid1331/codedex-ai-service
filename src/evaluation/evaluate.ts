@@ -4,6 +4,7 @@
 //   docker compose exec ai node dist/evaluation/evaluate.js [--model <name>] [--group bugs] [--count 20] [--report] [--again]
 import { parseArgs } from 'node:util';
 
+import { hideSecretsInOutput } from 'codedex-shared/server';
 import mongoose, { Schema } from 'mongoose';
 
 import env from '../env';
@@ -91,6 +92,7 @@ async function main() {
     }
 }
 
+hideSecretsInOutput(); // an error can have the address of the database in it
 main()
     .catch(error => {
         console.error(error.message);
